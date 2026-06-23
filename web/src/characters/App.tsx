@@ -19,6 +19,7 @@ export default function App() {
 
   const [query, setQuery] = useState("");
   const [voiceOnly, setVoiceOnly] = useState(false);
+  const [showFilter, setShowFilter] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("voiced");
   const [page, setPage] = useState(1);
 
@@ -50,17 +51,28 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  // Distinct shows (with character counts) for the show filter, sorted A→Z.
+  const shows = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of all) {
+      const t = c.show_title?.trim();
+      if (t) counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [all]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return all
       .filter((c) => {
         if (voiceOnly && !(c.samples > 0)) return false;
+        if (showFilter && c.show_title !== showFilter) return false;
         if (!q) return true;
         const hay = `${c.name} ${c.actor_name || ""} ${c.show_title || ""} ${c.occupation || ""}`.toLowerCase();
         return hay.includes(q);
       })
       .sort(SORTS[sortMode] || SORTS.voiced);
-  }, [all, query, voiceOnly, sortMode]);
+  }, [all, query, voiceOnly, showFilter, sortMode]);
 
   const total = filtered.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -106,6 +118,23 @@ export default function App() {
           }}
         />
       </div>
+      <select
+        className="showsel"
+        aria-label="Filter by show"
+        value={showFilter}
+        onChange={(e) => {
+          setShowFilter(e.target.value);
+          resetPage();
+        }}
+      >
+        <option value="">All shows ({shows.length})</option>
+        {shows.map(([title, count]) => (
+          <option key={title} value={title}>
+            {title} ({count})
+          </option>
+        ))}
+      </select>
+
       <div className="filters">
         <div className="fgroup">
           <button
