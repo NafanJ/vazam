@@ -1,0 +1,24 @@
+/* Vazam — Add-Show page. Reuses the Characters admin styles (wrap, top/back,
+   search, list rows, avatars, modal) and adds a few preview-specific bits. */
+@import "../characters/characters.css";
+
+/* Search result rows reuse .row/.av/.info from characters.css. The year sits in
+   the subtitle. A spinner/empty state reuses .empty / .more. */
+
+.hint{font-size:12.5px;color:var(--muted2);margin-top:14px;line-height:1.5}
+
+/* Preview modal — character grid + synopsis on top of the shared .modal chrome. */
+.synopsis{font-size:13px;color:var(--muted);line-height:1.55;margin-top:12px;white-space:pre-wrap;max-height:160px;overflow-y:auto}
+.cast-ttl{font-size:11px;letter-spacing:.05em;color:var(--muted2);text-transform:uppercase;margin-top:20px}
+.cast-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.cast{display:flex;gap:9px;align-items:center;padding:8px 9px;border-radius:11px;background:var(--raise);border:1px solid var(--line);min-width:0}
+.cast .cav{width:38px;height:38px;border-radius:9px;overflow:hidden;background:linear-gradient(140deg,#241a33,#120e1a);display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:15px;color:rgba(255,255,255,.55);flex:0 0 auto}
+.cast .cav img{width:100%;height:100%;object-fit:cover}
+.cast .cmeta{min-width:0}
+.cast .cnm{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cast .cva{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+
+.save:disabled{opacity:.6;cursor:default}
+.err{font-size:12.5px;color:var(--accent2);margin-top:12px}
+.done-links{display:flex;gap:10px;margin-top:14px}
+.done-links a{flex:1;text-align:center;font-size:13px;color:var(--txt);background:var(--raise);border:1px solid var(--line);padding:11px;border-radius:11px}

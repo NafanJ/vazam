@@ -85,6 +85,9 @@ export default function App() {
         <a className="back" href="/">
           ‹ Dashboard
         </a>
+        <a className="back" href="/add-show">
+          + Add show
+        </a>
       </div>
       <div style={{ marginTop: 12 }}>
         <div className="ttl">Characters</div>

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 import secrets
 import tempfile
 from contextlib import asynccontextmanager
@@ -47,6 +48,7 @@ from pydantic import BaseModel, Field
 
 from db import VazamDB
 from pipeline import VazamPipeline
+from seed import _gql, seed_show
 
 # ── Config ───────────────────────────────────────────────────────────────────
 
@@ -166,6 +168,15 @@ def dashboard():
     return {"name": "Vazam API", "docs": "/docs", "health": "/health"}
 
 
+@app.get("/add-show", include_in_schema=False)
+def add_show_page():
+    """Serve the Add-Show page (search AniList → preview → import a show)."""
+    page = os.path.join(_DIST, "add-show.html")
+    if os.path.exists(page):
+        return FileResponse(page)
+    raise HTTPException(404, "Add-Show page not built. Run `cd web && npm run build`.")
+
+
 @app.get("/characters.html", include_in_schema=False)
 def characters_page_legacy():
     """Old URL for the character admin page — redirect to the clean /characters."""
@@ -210,6 +221,11 @@ class ShowResponse(BaseModel):
     media_type: str
     year: Optional[int]
     image_url: Optional[str]
+
+
+class ShowImportRequest(BaseModel):
+    anilist_id: int
+    lang: str = Field("JAPANESE", pattern="^(JAPANESE|ENGLISH)$")
 
 
 class IdentificationMatch(BaseModel):
@@ -761,6 +777,119 @@ def list_shows(limit: int = 100, offset: int = 0):
 def search_shows(q: str):
     rows = db.search_show(q)
     return [{"id": r["id"], "title": r["title"], "year": r.get("year")} for r in rows]
+
+
+# AniList GraphQL — search/preview/import a show + cast straight from the UI.
+# Reuses the AniList client (_gql) and the paginated write loop (seed_show) from
+# seed.py so there's a single source of truth for the cast-fetching logic. These
+# queries differ from seed.py's: the search returns a *list* (Page) with a
+# synopsis, and the preview pulls one page of characters for the confirm screen.
+ANILIST_SEARCH_QUERY = """
+query SearchShows($search: String) {
+  Page(page: 1, perPage: 10) {
+    media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
+      id
+      title { english romaji }
+      startDate { year }
+      coverImage { medium }
+      description
+    }
+  }
+}
+"""
+
+ANILIST_PREVIEW_QUERY = """
+query ShowPreview($mediaId: Int, $lang: StaffLanguage) {
+  Media(id: $mediaId, type: ANIME) {
+    id
+    title { english romaji }
+    startDate { year }
+    coverImage { medium }
+    description
+    characters(page: 1, perPage: 25, sort: ROLE) {
+      edges {
+        node { name { full } image { medium } }
+        voiceActors(language: $lang) { name { full } }
+      }
+    }
+  }
+}
+"""
+
+
+def _strip_html(text: Optional[str]) -> str:
+    """AniList descriptions are HTML — flatten to plain text for the UI."""
+    if not text:
+        return ""
+    text = re.sub(r"<br\s*/?>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    return text.strip()
+
+
+def _anilist_media_to_dict(media: dict) -> dict:
+    title = media["title"].get("english") or media["title"].get("romaji") or ""
+    return {
+        "anilist_id": media["id"],
+        "title": title,
+        "year": (media.get("startDate") or {}).get("year"),
+        "image_url": (media.get("coverImage") or {}).get("medium", ""),
+        "description": _strip_html(media.get("description")),
+    }
+
+
+@app.get("/shows/anilist/search", tags=["Shows"])
+def anilist_search(q: str):
+    """Search AniList for shows to import (title, year, cover, synopsis)."""
+    if not q.strip():
+        return []
+    try:
+        data = _gql(ANILIST_SEARCH_QUERY, {"search": q})
+    except Exception as exc:
+        raise HTTPException(502, f"AniList search failed: {exc}")
+    return [_anilist_media_to_dict(m) for m in data["Page"]["media"]]
+
+
+@app.get("/shows/anilist/{anilist_id}", tags=["Shows"])
+def anilist_preview(anilist_id: int, lang: str = "JAPANESE"):
+    """Preview a show's cover, synopsis, and (first page of) characters + VAs."""
+    try:
+        data = _gql(ANILIST_PREVIEW_QUERY, {"mediaId": anilist_id, "lang": lang})
+    except Exception as exc:
+        raise HTTPException(502, f"AniList preview failed: {exc}")
+    media = data.get("Media")
+    if not media:
+        raise HTTPException(404, f"AniList show {anilist_id} not found")
+    out = _anilist_media_to_dict(media)
+    characters = []
+    for edge in media["characters"]["edges"]:
+        vas = edge.get("voiceActors") or []
+        characters.append({
+            "name": edge["node"]["name"]["full"],
+            "image_url": (edge["node"].get("image") or {}).get("medium", ""),
+            "actor_name": vas[0]["name"]["full"] if vas else None,
+        })
+    out["characters"] = characters
+    return out
+
+
+@app.post("/shows/import", status_code=201, tags=["Shows"])
+def import_show(body: ShowImportRequest):
+    """Save an AniList show + its full cast (all pages) to the database.
+
+    Idempotent: every row upserts on anilist_id, so re-importing a show is safe.
+    """
+    try:
+        added = seed_show(db, body.anilist_id, lang=body.lang)
+    except Exception as exc:
+        raise HTTPException(502, f"AniList import failed: {exc}")
+    show = db.get_show_by_anilist(body.anilist_id)
+    if not show:
+        raise HTTPException(502, "Import ran but the show was not found afterwards")
+    return {
+        "show_id": show["id"],
+        "title": show["title"],
+        "characters_added": added,
+    }
 
 
 @app.get("/shows/{show_id}", tags=["Shows"])

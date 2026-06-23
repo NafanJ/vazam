@@ -36,6 +36,31 @@ export interface Show {
   title: string;
 }
 
+// AniList show import (Add-Show page). Mirrors /shows/anilist/* + /shows/import.
+export interface AniListSearchResult {
+  anilist_id: number;
+  title: string;
+  year?: number | null;
+  image_url?: string | null;
+  description?: string | null;
+}
+
+export interface AniListCharacter {
+  name: string;
+  image_url?: string | null;
+  actor_name?: string | null;
+}
+
+export interface AniListShowPreview extends AniListSearchResult {
+  characters: AniListCharacter[];
+}
+
+export interface ShowImportResult {
+  show_id: number;
+  title: string;
+  characters_added: number;
+}
+
 export interface Character {
   id: number;
   name: string;

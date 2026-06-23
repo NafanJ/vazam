@@ -404,9 +404,14 @@ export default function App() {
             <small>who's that voice?</small>
           </div>
         </div>
-        <a className="nav-link" href="/characters">
-          Characters
-        </a>
+        <div style={{ display: "flex", gap: 8 }}>
+          <a className="nav-link" href="/add-show">
+            Add show
+          </a>
+          <a className="nav-link" href="/characters">
+            Characters
+          </a>
+        </div>
       </header>
 
       {/* MODE */}

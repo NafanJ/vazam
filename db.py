@@ -179,6 +179,15 @@ class VazamDB:
         row = self._client.table("vazam_shows").select("*").eq("id", show_id).execute()
         return row.data[0] if row.data else None
 
+    def get_show_by_anilist(self, anilist_id: int) -> Optional[dict]:
+        row = (
+            self._client.table("vazam_shows")
+            .select("*")
+            .eq("anilist_id", anilist_id)
+            .execute()
+        )
+        return row.data[0] if row.data else None
+
     def search_show(self, title: str) -> list[dict]:
         return (
             self._client.table("vazam_shows")

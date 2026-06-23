@@ -485,6 +485,120 @@ def test_search_shows(api_client):
     assert results[0]["title"] == "Cowboy Bebop"
 
 
+# ── AniList show import (Add-Show page) ─────────────────────────────────────────
+
+def test_anilist_search(api_client, monkeypatch):
+    import api
+
+    def fake_gql(query, variables=None):
+        assert "cowboy" in (variables or {}).get("search", "").lower()
+        return {"Page": {"media": [{
+            "id": 1,
+            "title": {"english": "Cowboy Bebop", "romaji": "Cowboy Bebop"},
+            "startDate": {"year": 1998},
+            "coverImage": {"medium": "http://img/cb.jpg"},
+            "description": "A <i>jazzy</i> space western.<br>Bounty hunters.",
+        }]}}
+
+    monkeypatch.setattr(api, "_gql", fake_gql)
+    body = api_client.get("/shows/anilist/search?q=cowboy").json()
+    assert body[0]["anilist_id"] == 1
+    assert body[0]["title"] == "Cowboy Bebop"
+    assert body[0]["year"] == 1998
+    assert "<" not in body[0]["description"]  # HTML stripped
+    assert "jazzy" in body[0]["description"]
+
+
+def test_anilist_search_blank_returns_empty(api_client):
+    resp = api_client.get("/shows/anilist/search?q=%20")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_anilist_search_failure_is_502(api_client, monkeypatch):
+    import api
+
+    def boom(*a, **k):
+        raise RuntimeError("anilist down")
+
+    monkeypatch.setattr(api, "_gql", boom)
+    assert api_client.get("/shows/anilist/search?q=cowboy").status_code == 502
+
+
+def test_anilist_preview(api_client, monkeypatch):
+    import api
+
+    def fake_gql(query, variables=None):
+        return {"Media": {
+            "id": 1,
+            "title": {"english": "Cowboy Bebop", "romaji": "Cowboy Bebop"},
+            "startDate": {"year": 1998},
+            "coverImage": {"medium": "http://img/cb.jpg"},
+            "description": "Space western.",
+            "characters": {"edges": [
+                {"node": {"name": {"full": "Spike Spiegel"}, "image": {"medium": "http://img/spike.jpg"}},
+                 "voiceActors": [{"name": {"full": "Koichi Yamadera"}}]},
+                {"node": {"name": {"full": "Ein"}, "image": {"medium": ""}},
+                 "voiceActors": []},
+            ]},
+        }}
+
+    monkeypatch.setattr(api, "_gql", fake_gql)
+    body = api_client.get("/shows/anilist/1").json()
+    assert body["anilist_id"] == 1
+    assert len(body["characters"]) == 2
+    assert body["characters"][0]["actor_name"] == "Koichi Yamadera"
+    assert body["characters"][1]["actor_name"] is None
+
+
+def test_anilist_preview_not_found_is_404(api_client, monkeypatch):
+    import api
+    monkeypatch.setattr(api, "_gql", lambda *a, **k: {"Media": None})
+    assert api_client.get("/shows/anilist/999").status_code == 404
+
+
+def test_import_show_saves_show_and_cast(api_client, monkeypatch):
+    # Drives the real seed_show against the fake DB with AniList mocked.
+    import seed
+
+    def fake_gql(query, variables=None):
+        return {"Media": {
+            "id": 1,
+            "title": {"english": "Cowboy Bebop", "romaji": "Cowboy Bebop"},
+            "startDate": {"year": 1998},
+            "coverImage": {"medium": "http://img/cb.jpg"},
+            "characters": {
+                "pageInfo": {"hasNextPage": False},
+                "edges": [{
+                    "role": "MAIN",
+                    "node": {"id": 11, "name": {"full": "Spike Spiegel"}, "image": {"medium": "http://img/spike.jpg"}},
+                    "voiceActors": [{"id": 21, "name": {"full": "Koichi Yamadera"}, "image": {"medium": ""}, "description": ""}],
+                }],
+            },
+        }}
+
+    monkeypatch.setattr(seed, "_gql", fake_gql)
+    resp = api_client.post("/shows/import", json={"anilist_id": 1})
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["title"] == "Cowboy Bebop"
+    assert body["characters_added"] == 1
+
+    assert any(s["title"] == "Cowboy Bebop" for s in api_client.get("/shows").json())
+    chars = api_client.get("/characters", headers={"Accept": "application/json"}).json()
+    assert any(c["name"] == "Spike Spiegel" for c in chars)
+
+
+def test_import_show_failure_is_502(api_client, monkeypatch):
+    import seed
+
+    def boom(*a, **k):
+        raise RuntimeError("anilist down")
+
+    monkeypatch.setattr(seed, "_gql", boom)
+    assert api_client.post("/shows/import", json={"anilist_id": 1}).status_code == 502
+
+
 # ── /identify ─────────────────────────────────────────────────────────────────
 
 def test_identify_no_embeddings_returns_503(api_client):
