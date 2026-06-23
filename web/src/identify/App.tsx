@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call } from "../shared/api";
 import { fmtTime } from "../shared/format";
+import { ShowPicker } from "../shared/ShowPicker";
 import { blobToWav16k, renderSelectionWav, TRIM_MAX_SECONDS } from "../shared/wav";
 import type {
   Character,
@@ -426,15 +427,13 @@ export default function App() {
 
       {/* FILTERS */}
       <div className="filters">
-        <div className="sel">
-          <select value={showId} onChange={(e) => setShowId(e.target.value)}>
-            <option value="">All shows (open search)</option>
-            {shows.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
-          </select>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <ShowPicker
+            options={shows.map((s) => ({ value: String(s.id), label: s.title }))}
+            value={showId}
+            onChange={setShowId}
+            allLabel="All shows (open search)"
+          />
         </div>
         <button className={`toggle${isolate ? " on" : ""}`} aria-pressed={isolate} onClick={() => setIsolate((v) => !v)}>
           <span className="sw" />

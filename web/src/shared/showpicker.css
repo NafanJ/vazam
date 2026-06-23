@@ -1,0 +1,30 @@
+/* ShowPicker — a pill button that opens a searchable bottom sheet of show
+   pills. Shared by the Identify (/) and Characters (/characters) pages. Relies
+   on the theme CSS variables defined in each page's stylesheet. */
+
+.showpick-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;font-family:inherit;font-size:14px;font-weight:600;color:var(--txt);background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:11px 16px;cursor:pointer;transition:.12s}
+.showpick-btn:hover{border-color:var(--line2)}
+.showpick-btn:active{transform:scale(.99)}
+.spb-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spb-caret{color:var(--muted2);flex:0 0 auto;font-size:12px}
+
+.sp-overlay{position:fixed;inset:0;background:rgba(4,4,8,.72);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sp-sheet{width:100%;max-width:480px;max-height:80dvh;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line2);border-bottom:none;border-radius:22px 22px 0 0;padding:16px 16px 22px;animation:sp-rise .25s ease}
+@media(min-width:520px){.sp-overlay{align-items:center}.sp-sheet{border-radius:22px;border-bottom:1px solid var(--line2)}}
+
+.sp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.sp-title{font-family:var(--display);font-weight:700;font-size:17px}
+.sp-close{width:30px;height:30px;border-radius:50%;background:var(--raise);border:1px solid var(--line);display:grid;place-items:center;color:#dcdce4;font-size:14px;cursor:pointer}
+
+.sp-search{display:flex;align-items:center;gap:9px;background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:0 13px;margin-bottom:12px;flex:0 0 auto}
+.sp-search input{flex:1;font-family:inherit;font-size:14px;color:var(--txt);background:none;border:none;outline:none;padding:12px 0}
+.sp-search .ic{color:var(--muted2)}
+
+.sp-pills{display:flex;flex-wrap:wrap;gap:8px;overflow-y:auto}
+.sp-pill{font-family:inherit;font-size:13px;font-weight:600;color:var(--muted);background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:9px 14px;cursor:pointer;transition:.12s;text-align:left}
+.sp-pill:hover{border-color:var(--line2);color:var(--txt)}
+.sp-pill.on{color:#fff;background:linear-gradient(140deg,rgba(129,26,255,.32),rgba(255,46,106,.24));border-color:rgba(129,26,255,.5)}
+.sp-empty{font-size:12.5px;color:var(--muted2);padding:8px 2px}
+
+@keyframes sp-rise{from{transform:translateY(24px);opacity:.4}to{transform:translateY(0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.sp-sheet{animation:none}}

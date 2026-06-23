@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { call } from "../shared/api";
 import { initial } from "../shared/format";
+import { ShowPicker } from "../shared/ShowPicker";
 import type { Character } from "../shared/types";
 import { DetailModal } from "./DetailModal";
 
@@ -118,22 +119,17 @@ export default function App() {
           }}
         />
       </div>
-      <select
-        className="showsel"
-        aria-label="Filter by show"
-        value={showFilter}
-        onChange={(e) => {
-          setShowFilter(e.target.value);
-          resetPage();
-        }}
-      >
-        <option value="">All shows ({shows.length})</option>
-        {shows.map(([title, count]) => (
-          <option key={title} value={title}>
-            {title} ({count})
-          </option>
-        ))}
-      </select>
+      <div style={{ marginTop: 11 }}>
+        <ShowPicker
+          options={shows.map(([title, count]) => ({ value: title, label: title, count }))}
+          value={showFilter}
+          onChange={(v) => {
+            setShowFilter(v);
+            resetPage();
+          }}
+          allLabel={`All shows (${shows.length})`}
+        />
+      </div>
 
       <div className="filters">
         <div className="fgroup">
