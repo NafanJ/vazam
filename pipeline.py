@@ -77,11 +77,20 @@ def _load_diarizer(hf_token: str):
 # ── Config ───────────────────────────────────────────────────────────────────
 
 EMBEDDING_DIM = 192
+SAMPLE_RATE = 16000
 CONFIDENT_THRESHOLD = 0.70
 POSSIBLE_THRESHOLD = 0.50
 
 # Minimum speech duration (seconds) needed to generate a reliable embedding
 MIN_SPEECH_SECONDS = 1.5
+
+# Enrollment guard. A clip offered as a new reference for a voice must look
+# like the references already stored for it; below this it is refused unless
+# the caller explicitly forces it. Mirrors add_character_voice.py's
+# MIN_CLIP_AGREEMENT — the curated CLI path has always had this guard, and
+# unguarded dashboard enrollment is how six sub-threshold references (one at
+# cosine 0.069) reached the live database.
+MIN_ENROLL_AGREEMENT = POSSIBLE_THRESHOLD
 
 # Multi-window verification: a "confident" match must also win a majority of
 # overlapping sub-windows of the query — a consistent voice wins every window,
@@ -363,23 +372,38 @@ class ShowInference:
 
 
 def vote_shows(
-    candidates_per_speaker: dict[str, list[tuple[int, float]]],
+    candidates_per_speaker: dict[str, list[tuple[int, Optional[int], float]]],
     actor_shows: dict[int, set[int]],
+    character_shows: Optional[dict[int, int]] = None,
     min_similarity: float = POSSIBLE_THRESHOLD,
 ) -> list[ShowVote]:
     """Rank shows by how many detected speakers their casts explain.
+
+    Candidates are (actor_id, character_id, similarity). A candidate matched to
+    a *character* votes only for that character's show — the precise signal.
+    Only a candidate with no character link (an actor-level "Natural Voice")
+    falls back to voting for every show its actor appears in, which is what the
+    whole function used to do: a prolific seiyuu in fifty casts then cast fifty
+    votes per speaker, diluting the tally exactly as the catalogue grew.
 
     Each speaker contributes at most one vote per show (their best-similarity
     candidate in that cast); candidates below min_similarity are too weak to
     vote. Sorted by (distinct speakers, summed similarity), best first — the
     cast graph plays the role of Shazam's consistency check.
     """
+    char_shows = character_shows or {}
     per_show: dict[int, dict[str, float]] = {}
     for speaker, candidates in candidates_per_speaker.items():
-        for actor_id, similarity in candidates:
+        for actor_id, character_id, similarity in candidates:
             if similarity < min_similarity:
                 continue
-            for show_id in actor_shows.get(actor_id, ()):
+            if character_id is not None and character_id in char_shows:
+                shows: tuple[int, ...] | set[int] = (char_shows[character_id],)
+            elif character_id is not None:
+                continue    # linked to a character we can't place — no vote
+            else:
+                shows = actor_shows.get(actor_id, set())
+            for show_id in shows:
                 best = per_show.setdefault(show_id, {})
                 best[speaker] = max(best.get(speaker, 0.0), similarity)
 
@@ -491,8 +515,20 @@ class VazamPipeline:
 
         If use_vad is enabled, only speech segments are used for embedding.
         """
+        return self.embed_file_detailed(audio_path, isolate=isolate)[0]
+
+    def embed_file_detailed(
+        self, audio_path: str, isolate: bool = False,
+    ) -> tuple[np.ndarray, float]:
+        """embed_file, plus the seconds of speech the embedding was built from.
+
+        Enrollment records the duration so a reference that turns out to be bad
+        can be judged after the fact — a 1.2-second clip and a 40-second one
+        deserve very different trust.
+        """
         speech = self._speech_tensor(audio_path, isolate=isolate)
-        return get_embedding(speech, device=self.device)
+        seconds = speech.shape[1] / SAMPLE_RATE
+        return get_embedding(speech, device=self.device), seconds
 
     def _window_agreement(
         self,
@@ -685,18 +721,23 @@ class VazamPipeline:
 
         # Global (open-set) candidates per speaker
         per_speaker_global: dict[str, list[IdentificationResult]] = {}
-        candidates: dict[str, list[tuple[int, float]]] = {}
+        candidates: dict[str, list[tuple[int, Optional[int], float]]] = {}
         for label, emb in speaker_embeddings.items():
             rows = self.db.search_embeddings(emb, top_k=top_k)
             per_speaker_global[label] = self._results_from_rows(rows)
             candidates[label] = [
-                (row["actor_id"], float(row["similarity"])) for row in rows
+                (row["actor_id"], row.get("character_id"), float(row["similarity"]))
+                for row in rows
             ]
 
-        # Vote on shows via the cast graph
-        actor_ids = sorted({aid for cands in candidates.values() for aid, _ in cands})
+        # Vote on shows via the cast graph — by character where we have one,
+        # falling back to the actor's casts only for unlinked embeddings.
+        flat = [c for cands in candidates.values() for c in cands]
+        actor_ids = sorted({aid for aid, cid, _ in flat if cid is None})
+        character_ids = sorted({cid for _, cid, _ in flat if cid is not None})
         actor_shows = self.db.get_shows_for_actors(actor_ids)
-        votes = vote_shows(candidates, actor_shows)
+        character_shows = self.db.get_shows_for_characters(character_ids)
+        votes = vote_shows(candidates, actor_shows, character_shows)
 
         if not votes or votes[0].n_speakers < SHOW_INFERENCE_MIN_SPEAKERS:
             return None, per_speaker_global

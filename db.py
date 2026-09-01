@@ -25,6 +25,7 @@ Usage
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Optional
 
@@ -130,11 +131,29 @@ class VazamDB:
                 actors.append(actor_data[0])
         return actors
 
+    def get_shows_for_characters(self, character_ids: list[int]) -> dict[int, int]:
+        """Map each character id to the show it belongs to.
+
+        The precise half of cast-graph show inference: a matched *character*
+        names exactly one show, where the actor behind it may be in dozens.
+        """
+        ids = [cid for cid in character_ids if cid is not None]
+        if not ids:
+            return {}
+        rows = (
+            self._client.table("vazam_characters")
+            .select("id, show_id")
+            .in_("id", ids)
+            .execute()
+            .data
+        ) or []
+        return {r["id"]: r["show_id"] for r in rows if r.get("show_id") is not None}
+
     def get_shows_for_actors(self, actor_ids: list[int]) -> dict[int, set[int]]:
         """Map each actor id to the set of show ids they have characters in.
 
-        Powers cast-graph show inference: detected speakers vote for shows
-        whose casts they plausibly belong to.
+        The fallback half of cast-graph show inference, for candidates whose
+        embedding isn't linked to a character (an actor-level "Natural Voice").
         """
         if not actor_ids:
             return {}
@@ -383,6 +402,33 @@ class VazamDB:
             .data
         )
         return rows[0] if rows else None
+
+    def get_reference_vectors(
+        self, character_id: Optional[int], actor_id: int, voice_label: str,
+    ) -> list[np.ndarray]:
+        """The stored vectors a new clip should be checked against before storing.
+
+        Prefers the character's own references; falls back to the actor's
+        same-labelled voice for a character that isn't linked yet. Returns []
+        when this is the first clip for the voice — nothing to agree with.
+        """
+        query = self._client.table("vazam_embeddings").select("embedding")
+        if character_id is not None:
+            query = query.eq("character_id", character_id)
+        else:
+            query = query.eq("actor_id", actor_id).eq("voice_label", voice_label)
+        rows = query.execute().data or []
+
+        out: list[np.ndarray] = []
+        for row in rows:
+            raw = row.get("embedding")
+            if raw is None:
+                continue
+            # pgvector comes back as a JSON array, or as its "[1,2,3]" text form.
+            if isinstance(raw, str):
+                raw = json.loads(raw)
+            out.append(np.asarray(raw, dtype=np.float32))
+        return out
 
     def set_embedding_audio(self, embedding_id: int, audio_path: Optional[str]) -> None:
         """Record (or clear) the stored audio filename for an embedding."""

@@ -46,7 +46,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from db import VazamDB
-from pipeline import VazamPipeline
+from pipeline import MIN_ENROLL_AGREEMENT, VazamPipeline
 
 # ── Config ───────────────────────────────────────────────────────────────────
 
@@ -454,6 +454,38 @@ def list_voices():
     return db.list_voices()
 
 
+def _enroll_agreement(
+    embedding: np.ndarray, character_id: Optional[int], actor_id: int, voice_label: str,
+) -> Optional[float]:
+    """How much a candidate clip looks like this voice's existing references.
+
+    The best cosine against any stored reference (embeddings are unit-norm, so
+    a dot product is the cosine). None when the voice has no references yet —
+    the first clip has nothing to agree with and is always accepted.
+    """
+    refs = db.get_reference_vectors(character_id, actor_id, voice_label)
+    if not refs:
+        return None
+    return max(float(np.dot(embedding, ref)) for ref in refs)
+
+
+def _guard_enrollment(agreement: Optional[float], voice_label: str, force: bool) -> None:
+    """Refuse a clip that doesn't sound like the voice it's being filed under."""
+    if force or agreement is None or agreement >= MIN_ENROLL_AGREEMENT:
+        return
+    raise HTTPException(409, detail={
+        "error": "low_agreement",
+        "agreement": round(agreement, 3),
+        "threshold": MIN_ENROLL_AGREEMENT,
+        "voice_label": voice_label,
+        "message": (
+            f"This clip doesn't sound like the stored {voice_label} "
+            f"(cosine {agreement:.2f}, needs {MIN_ENROLL_AGREEMENT:.2f}). "
+            f"Check you picked the right character, or re-send with force=true."
+        ),
+    })
+
+
 @app.post("/enroll", tags=["Identification"])
 async def enroll(
     audio: UploadFile = File(..., description="A clip of this character speaking"),
@@ -461,6 +493,7 @@ async def enroll(
     voice_label: str = Form(..., description="Character / voice label to add to"),
     isolate: bool = Form(True, description="Run Demucs vocal isolation first"),
     character_id: Optional[int] = Form(None, description="Link to this character (lets you enroll a character with no clips yet)"),
+    force: bool = Form(False, description="Store the clip even if it disagrees with the existing references"),
 ):
     """Add a recording to a character's voice fingerprint (enrollment).
 
@@ -469,6 +502,10 @@ async def enroll(
     (required to start a character that has no clips yet); otherwise it inherits
     the character of an existing voice with the same actor + label.
     Phone-mic recordings are ideal here — they match real query conditions.
+
+    The clip is scored against the references already stored for this voice; a
+    clip that doesn't sound like them is refused with **409** and the score, so
+    the caller can show it and re-submit with `force=true` to store it anyway.
     """
     actor = db.get_actor(actor_id)
     if not actor:
@@ -480,15 +517,19 @@ async def enroll(
 
     path = await _save_upload(audio)
     try:
-        embedding = pipeline.embed_file(path, isolate=isolate)
+        embedding, duration_s = pipeline.embed_file_detailed(path, isolate=isolate)
         with open(path, "rb") as f:
             audio_bytes = f.read()
     finally:
         os.unlink(path)
 
+    agreement = _enroll_agreement(embedding, character_id, actor_id, voice_label)
+    _guard_enrollment(agreement, voice_label, force)
+
     emb_id = db.add_embedding(
         actor_id=actor_id, embedding=embedding, character_id=character_id,
         voice_label=voice_label, audio_source="dashboard-enroll", verified=False,
+        duration_s=round(duration_s, 1), quality_score=agreement,
     )
     # Keep the clip so it can be played back from the character modal.
     ext = os.path.splitext(audio.filename or "")[1] or ".wav"
@@ -533,6 +574,7 @@ class UrlEnroll(BaseModel):
     voice_label: str
     isolate: bool = True
     character_id: Optional[int] = None
+    force: bool = False
 
 
 @app.post("/enroll/url", tags=["Identification"])
@@ -542,7 +584,9 @@ def enroll_url(body: UrlEnroll):
     Downloads a short clip server-side (first ~60s), embeds it, and stores it as
     an additional reference — the same as /enroll but sourced from a link. Pass
     `character_id` to link a character that has no clips yet. The URL is kept as
-    the clip's source for provenance.
+    the clip's source for provenance. Subject to the same agreement guard as
+    /enroll: a clip that disagrees with the stored references is refused with
+    409 unless `force` is set.
     """
     actor = db.get_actor(body.actor_id)
     if not actor:
@@ -561,14 +605,20 @@ def enroll_url(body: UrlEnroll):
             path = ytclip.download_clip(body.url, tmp, max_seconds=60)
         except ytclip.DownloadError as exc:
             raise HTTPException(400, str(exc))
-        embedding = pipeline.embed_file(path, isolate=body.isolate)
+        embedding, duration_s = pipeline.embed_file_detailed(path, isolate=body.isolate)
         with open(path, "rb") as f:
             audio_bytes = f.read()
+
+    agreement = _enroll_agreement(
+        embedding, character_id, body.actor_id, body.voice_label,
+    )
+    _guard_enrollment(agreement, body.voice_label, body.force)
 
     emb_id = db.add_embedding(
         actor_id=body.actor_id, embedding=embedding, character_id=character_id,
         voice_label=body.voice_label, audio_source="dashboard-enroll-url",
         source_url=body.url, verified=False,
+        duration_s=round(duration_s, 1), quality_score=agreement,
     )
     db.set_embedding_audio(emb_id, _store_audio(emb_id, audio_bytes, ".mp3"))
     samples = next(

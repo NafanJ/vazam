@@ -12,7 +12,9 @@ import io
 import json
 import re
 import wave
+from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from tests.conftest import make_wav_bytes
@@ -108,6 +110,94 @@ def test_enroll_adds_sample_to_fingerprint(api_client):
     assert luffy["samples"] == 2 and luffy["actor_id"] == actor_id
 
 
+def test_enroll_records_duration_and_agreement(api_client):
+    """Every enrolled clip is auditable after the fact: how long, how similar."""
+    import api
+    actor_id = api.db.add_actor("Kazuki Yao", anilist_id=70)
+    show_id  = api.db.add_show("One Piece", anilist_id=71)
+    cid      = api.db.add_character("Franky", show_id, actor_id, anilist_id=72)
+
+    for _ in range(2):
+        assert api_client.post(
+            "/enroll",
+            files={"audio": ("f.wav", make_wav_bytes(), "audio/wav")},
+            data={"actor_id": str(actor_id), "voice_label": "Franky",
+                  "character_id": str(cid), "isolate": "false"},
+        ).status_code == 200
+
+    embs = api_client.get(f"/characters/{cid}").json()["embeddings"]
+    assert len(embs) == 2
+    first, second = embs
+    # First clip has nothing to agree with; the second is scored against it.
+    assert first["quality_score"] is None
+    assert second["quality_score"] == pytest.approx(1.0, abs=1e-3)
+    assert all(e["duration_s"] > 0 for e in embs)
+
+
+def test_enroll_refuses_a_clip_that_disagrees(api_client, random_embedding):
+    """The guard that unguarded enrollment was missing: a clip that doesn't
+    sound like the stored character is refused with the score, not stored."""
+    import api
+    actor_id = api.db.add_actor("Kazuki Yao", anilist_id=80)
+    show_id  = api.db.add_show("One Piece", anilist_id=81)
+    cid      = api.db.add_character("Franky", show_id, actor_id, anilist_id=82)
+    api.db.add_embedding(actor_id, random_embedding, character_id=cid,
+                         voice_label="Franky")
+
+    # An embedding orthogonal to the stored reference — cosine ≈ 0.
+    orthogonal = np.zeros(192, dtype="float32")
+    orthogonal[0] = 1.0
+    orthogonal -= random_embedding * float(np.dot(orthogonal, random_embedding))
+    orthogonal /= np.linalg.norm(orthogonal)
+
+    with patch.object(api.pipeline, "embed_file_detailed", return_value=(orthogonal, 4.0)):
+        resp = api_client.post(
+            "/enroll",
+            files={"audio": ("f.wav", make_wav_bytes(), "audio/wav")},
+            data={"actor_id": str(actor_id), "voice_label": "Franky",
+                  "character_id": str(cid), "isolate": "false"},
+        )
+        assert resp.status_code == 409
+        detail = resp.json()["detail"]
+        assert detail["error"] == "low_agreement"
+        assert detail["agreement"] == pytest.approx(0.0, abs=1e-3)
+        assert "Franky" in detail["message"]
+        # Nothing was stored
+        assert len(api_client.get(f"/characters/{cid}").json()["embeddings"]) == 1
+
+        # force=true stores it anyway, keeping the measured score on the row
+        forced = api_client.post(
+            "/enroll",
+            files={"audio": ("f.wav", make_wav_bytes(), "audio/wav")},
+            data={"actor_id": str(actor_id), "voice_label": "Franky",
+                  "character_id": str(cid), "isolate": "false", "force": "true"},
+        )
+        assert forced.status_code == 200
+
+    embs = api_client.get(f"/characters/{cid}").json()["embeddings"]
+    assert len(embs) == 2
+    assert embs[1]["quality_score"] == pytest.approx(0.0, abs=1e-3)
+
+
+def test_enroll_first_clip_for_a_voice_is_always_accepted(api_client):
+    """A brand-new character has no reference to agree with — never blocked."""
+    import api
+    actor_id = api.db.add_actor("Taihi Kimura", anilist_id=90)
+    show_id  = api.db.add_show("Kagurabachi", anilist_id=91)
+    cid      = api.db.add_character("Chihiro Rokuhira", show_id, actor_id, anilist_id=92)
+
+    orthogonal = np.zeros(192, dtype="float32")
+    orthogonal[0] = 1.0
+    with patch.object(api.pipeline, "embed_file_detailed", return_value=(orthogonal, 9.0)):
+        resp = api_client.post(
+            "/enroll",
+            files={"audio": ("c.wav", make_wav_bytes(), "audio/wav")},
+            data={"actor_id": str(actor_id), "voice_label": "Chihiro Rokuhira",
+                  "character_id": str(cid), "isolate": "false"},
+        )
+    assert resp.status_code == 200
+
+
 def test_enroll_unknown_actor_404(api_client):
     resp = api_client.post(
         "/enroll",
@@ -200,13 +290,13 @@ def test_delete_embedding_removes_from_fingerprint(api_client, random_embedding)
     assert api_client.delete(f"/embeddings/{emb_id}").status_code == 404
 
 
-def test_enroll_stores_playable_audio(api_client, random_embedding):
+def test_enroll_stores_playable_audio(api_client, encoder_embedding):
     import api
     actor_id = api.db.add_actor("Mayumi Tanaka", anilist_id=30)
     show_id = api.db.add_show("One Piece", anilist_id=31)
     cid = api.db.add_character("Luffy", show_id, actor_id, anilist_id=32)
     # Seed a character-linked embedding so the enroll inherits character_id.
-    api.db.add_embedding(actor_id, random_embedding, character_id=cid, voice_label="Luffy")
+    api.db.add_embedding(actor_id, encoder_embedding, character_id=cid, voice_label="Luffy")
 
     resp = api_client.post(
         "/enroll",
@@ -258,13 +348,13 @@ def test_identify_url_download_failure_is_400(api_client, random_embedding, monk
     assert "bad url" in resp.json()["detail"]
 
 
-def test_enroll_url_adds_clip_and_stores_audio(api_client, random_embedding, monkeypatch, tmp_path):
+def test_enroll_url_adds_clip_and_stores_audio(api_client, encoder_embedding, monkeypatch, tmp_path):
     import api
     import ytclip
     aid = api.db.add_actor("Mayumi Tanaka", anilist_id=42)
     show_id = api.db.add_show("One Piece", anilist_id=43)
     cid = api.db.add_character("Luffy", show_id, aid, anilist_id=44)
-    api.db.add_embedding(aid, random_embedding, character_id=cid, voice_label="Luffy")
+    api.db.add_embedding(aid, encoder_embedding, character_id=cid, voice_label="Luffy")
     clip = tmp_path / "clip.mp3"; clip.write_bytes(make_wav_bytes())
     monkeypatch.setattr(ytclip, "download_clip", lambda url, out, max_seconds=60: str(clip))
 

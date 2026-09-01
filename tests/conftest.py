@@ -223,6 +223,17 @@ def random_embedding() -> np.ndarray:
 
 
 @pytest.fixture
+def encoder_embedding() -> np.ndarray:
+    """The embedding the mocked encoder produces for every clip.
+
+    Seed a fingerprint with this when a test enrolls a clip that is supposed to
+    pass the agreement guard — a `random_embedding` reference is, correctly, a
+    different voice and gets refused.
+    """
+    return _make_fake_embedding(0)
+
+
+@pytest.fixture
 def db() -> Generator[VazamDB, None, None]:
     """VazamDB backed by an in-memory fake Supabase client."""
     fake_sb = _FakeSupabase()
@@ -262,7 +273,11 @@ def api_client() -> Generator[TestClient, None, None]:
 
     fake_sb = _FakeSupabase()
 
-    # Wire match_embeddings RPC to the in-memory store so /identify works
+    # Wire match_embeddings RPC to the in-memory store so /identify works.
+    # Similarity is not modelled (everything scores 0.95) but the two rules that
+    # migration 005 fixed are, because callers depend on them: the show filter
+    # is scoped to the *character's* show (falling back to the actor's casts
+    # only for unlinked rows), and each (actor, character) yields one row.
     def _match_embeddings(params: dict) -> list[dict]:
         top_k          = params.get("top_k", 5)
         show_id_filter = params.get("show_id_filter")
@@ -272,21 +287,43 @@ def api_client() -> Generator[TestClient, None, None]:
             a["id"]: a["name"]
             for a in fake_sb._store.tables["vazam_actors"]
         }
+        chars      = {c["id"]: c for c in fake_sb._store.tables["vazam_characters"]}
+        shows      = {s["id"]: s for s in fake_sb._store.tables["vazam_shows"]}
 
         if show_id_filter is not None:
-            chars      = fake_sb._store.tables["vazam_characters"]
-            valid_ids  = {c["actor_id"] for c in chars if c.get("show_id") == show_id_filter}
-            embeddings = [e for e in embeddings if e.get("actor_id") in valid_ids]
+            cast_ids = {
+                c["actor_id"] for c in chars.values()
+                if c.get("show_id") == show_id_filter
+            }
+
+            def in_show(e: dict) -> bool:
+                cid = e.get("character_id")
+                if cid is not None:
+                    return chars.get(cid, {}).get("show_id") == show_id_filter
+                return e.get("actor_id") in cast_ids
+
+            embeddings = [e for e in embeddings if in_show(e)]
 
         results = []
-        for emb_row in embeddings[:top_k]:
+        seen: set[tuple] = set()
+        for emb_row in embeddings:
             aid = emb_row["actor_id"]
+            cid = emb_row.get("character_id")
+            if (aid, cid) in seen:
+                continue        # one row per character, best clip only
+            seen.add((aid, cid))
+            char = chars.get(cid, {}) if cid is not None else {}
             results.append({
                 "actor_id":   aid,
                 "actor_name": actors.get(aid, "Unknown"),
                 "voice_label": emb_row.get("voice_label", "Natural Voice"),
                 "similarity": 0.95,
+                "character_id": cid,
+                "image_url":  char.get("image_url"),
+                "show_title": shows.get(char.get("show_id"), {}).get("title"),
             })
+            if len(results) >= top_k:
+                break
         return results
 
     fake_sb.set_rpc("match_embeddings", _match_embeddings)

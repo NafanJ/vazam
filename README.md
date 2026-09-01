@@ -2,14 +2,17 @@
 
 Point your phone at any animated show, anime, or video game and instantly know which voice actor is performing.
 
-> **Status — June 2026.** The backend pipeline is validated end-to-end on real audio.
-> **25 reference voices** across two shows: 8 consensus "Natural Voice" embeddings (Steve Blum +
-> 7 *Attack on Titan* seiyuu) plus **17 per-character voices** — 7 *Attack on Titan*
-> (Eren, Levi, Mikasa, Connie, Annie, Hange, Erwin) and the **10 *One Piece* Straw Hats**
-> (Luffy, Zoro, Nami, Usopp, Sanji, Chopper, Robin, Franky, Brook, Jinbe). A held-out
-> interview matched its actor at cosine **0.884**, and `/identify/show` infers the show from a
-> raw multi-speaker anime scene with no hints. Full validation log + roadmap:
+> **Status — September 2026.** The backend pipeline is validated end-to-end on real audio.
+> **23 reference voices covering 18 characters**, every one a per-character voice (the
+> actor-level "Natural Voice" embeddings were retired): 7 *Attack on Titan* (Eren, Levi,
+> Mikasa, Connie, Annie, Hange, Erwin), the **10 *One Piece* Straw Hats** (Luffy, Zoro, Nami,
+> Usopp, Sanji, Chopper, Robin, Franky, Brook, Jinbe), and Chihiro Rokuhira (*Kagurabachi*).
+> A held-out interview matched its actor at cosine **0.884**, and `/identify/show` infers the
+> show from a raw multi-speaker anime scene with no hints. Full validation log + roadmap:
 > [`docs/next-steps.md`](docs/next-steps.md). Architecture & conventions: [`CLAUDE.md`](CLAUDE.md).
+>
+> Accuracy figures here are single-clip validations, not a measured benchmark —
+> `benchmark/` is still empty and is the gate on threshold calibration.
 
 ## Architecture
 

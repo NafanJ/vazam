@@ -11,6 +11,20 @@ export function apiBase(): string {
   }
 }
 
+// Carries the status and the parsed FastAPI `detail` so callers can act on a
+// specific failure (the enrollment agreement guard returns 409 with a score)
+// instead of only showing the message.
+export class ApiError extends Error {
+  status: number;
+  detail: unknown;
+  constructor(status: number, message: string, detail: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
 export async function call(path: string, opts?: RequestInit): Promise<Response> {
   // Always advertise JSON so the content-negotiated GET /characters returns the
   // data list (a browser navigation to /characters sends Accept: text/html and
@@ -18,8 +32,18 @@ export async function call(path: string, opts?: RequestInit): Promise<Response> 
   const headers = { Accept: "application/json", ...(opts?.headers || {}) };
   const r = await fetch(apiBase() + path, { ...opts, headers });
   if (!r.ok) {
-    const t = await r.text().catch(() => "");
-    throw new Error(`${r.status} ${t.slice(0, 140)}`.trim());
+    const text = await r.text().catch(() => "");
+    let detail: unknown;
+    try {
+      detail = JSON.parse(text).detail;
+    } catch {
+      detail = undefined;
+    }
+    const message =
+      detail && typeof detail === "object" && "message" in detail
+        ? String((detail as { message: unknown }).message)
+        : `${r.status} ${text.slice(0, 140)}`.trim();
+    throw new ApiError(r.status, message, detail);
   }
   return r;
 }

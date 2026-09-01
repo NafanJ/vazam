@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { call } from "../shared/api";
+import { ApiError, call } from "../shared/api";
 import { fmtTime } from "../shared/format";
 import { blobToWav16k, renderSelectionWav, TRIM_MAX_SECONDS } from "../shared/wav";
 import type {
@@ -223,9 +223,13 @@ export default function App() {
   };
 
   // ── enroll ────────────────────────────────────────────────────────────────
+  // The backend refuses a clip that doesn't sound like the character it's being
+  // filed under (409 + the score). Show what it measured and let the user
+  // decide, rather than silently adding a reference that will never match.
   const enroll = async (
     blob: Blob,
-    p: { actor_id: number; voice_label: string; character_id?: number }
+    p: { actor_id: number; voice_label: string; character_id?: number },
+    force = false
   ): Promise<EnrollResponse> => {
     const fd = new FormData();
     fd.append("audio", blob, "clip.wav");
@@ -233,8 +237,17 @@ export default function App() {
     fd.append("voice_label", p.voice_label);
     if (p.character_id != null) fd.append("character_id", String(p.character_id));
     fd.append("isolate", String(isolate));
-    const res = await call("/enroll", { method: "POST", body: fd });
-    return res.json() as Promise<EnrollResponse>;
+    if (force) fd.append("force", "true");
+    try {
+      const res = await call("/enroll", { method: "POST", body: fd });
+      return res.json() as Promise<EnrollResponse>;
+    } catch (e) {
+      const err = e as ApiError;
+      if (!force && err.status === 409 && window.confirm(`${err.message}\n\nAdd it anyway?`)) {
+        return enroll(blob, p, true);
+      }
+      throw e;
+    }
   };
 
   const enrollTopResult = async () => {

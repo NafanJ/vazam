@@ -57,7 +57,11 @@ vazam/
 ├── migrations/        SQL migrations (apply via Supabase SQL editor / db push)
 │   ├── 001_embedding_quality.sql
 │   ├── 002_character_occupation.sql
-│   └── 003_match_embeddings_character_art.sql
+│   ├── 003_match_embeddings_character_art.sql
+│   ├── 004_embedding_audio_path.sql
+│   ├── 005_match_embeddings_character_scoped.sql
+│   ├── 006_enable_rls.sql
+│   └── 007_quarantine_low_agreement_enrollments.sql
 ├── benchmark/         Labelled eval clips (audio gitignored; see its README
 │                      for the phone-mic recording protocol)
 ├── docs/
@@ -107,13 +111,21 @@ vazam_shows       — id, title, media_type, year, image_url, anilist_id (UNIQUE
 vazam_characters  — id, name, show_id, actor_id, image_url, anilist_id (UNIQUE)
 vazam_embeddings  — id, actor_id, character_id, voice_label (default "Natural Voice"),
                     embedding vector(192), audio_source, verified, contributor_id,
-                    source_url, duration_s, quality_score
+                    source_url, duration_s, quality_score, audio_path
+vazam_embeddings_quarantine
+                  — archive of references pulled out of the search path
+                    (same columns + quarantined_at, reason). Never queried by
+                    the app; kept as calibration evidence. See migration 007.
 ```
+
+RLS is enabled on every table with **no policies** (migration `006`): the
+service-role key the backend uses bypasses RLS, the publishable anon key gets
+nothing. Point a client straight at Supabase and it needs read policies first.
 
 - Similarity search goes through the `match_embeddings(query_embedding, top_k, show_id_filter)` PostgreSQL function (pgvector `<=>` cosine distance), called via Supabase RPC. It returns `actor_id, actor_name, voice_label, similarity, character_id, image_url, show_title` (the last three were added by migration `003` so results carry character art + the show name).
 - Embeddings are stored as `vector(192)` (passed as Python lists, always L2-normalized float32).
 - `add_actor` / `add_show` / `add_character` are upserts on `anilist_id` — safe to re-run.
-- **Migrations:** the base schema and `match_embeddings()` were applied to Supabase manually, before `migrations/` existed. New schema changes live in `migrations/*.sql` and must be applied via the Supabase SQL editor (or `supabase db push`). `001_embedding_quality.sql` (source_url, duration_s, quality_score) is required — `db.add_embedding` always sends those columns. `002_character_occupation.sql` adds `vazam_characters.occupation` (edited from the dashboard). `003_match_embeddings_character_art.sql` extends `match_embeddings()` to also return `character_id`, `image_url`, and `show_title` (drop+recreate — the return signature changed).
+- **Migrations:** the base schema and `match_embeddings()` were applied to Supabase manually, before `migrations/` existed. New schema changes live in `migrations/*.sql` and must be applied via the Supabase SQL editor (or `supabase db push`). `001_embedding_quality.sql` (source_url, duration_s, quality_score) is required — `db.add_embedding` always sends those columns. `002_character_occupation.sql` adds `vazam_characters.occupation` (edited from the dashboard). `003_match_embeddings_character_art.sql` extends `match_embeddings()` to also return `character_id`, `image_url`, and `show_title` (drop+recreate — the return signature changed). `004_embedding_audio_path.sql` adds `audio_path` (the enrolled clip's filename on the server volume). `005_match_embeddings_character_scoped.sql` scopes `show_id_filter` to the *character's* show and returns one row per character (see **Show-aware search** below). `006_enable_rls.sql` turns on Row Level Security with no policies — the service role bypasses it, so the API is unaffected, while the publishable anon key stops granting full read/write. `007_quarantine_low_agreement_enrollments.sql` is a one-off data cleanup that moved six pre-guard dashboard enrollments into `vazam_embeddings_quarantine` (see **Enrollment** below). All seven are applied to the live project.
 
 - **Deployed DB is character-voice-only.** The "Natural Voice" consensus embeddings were deleted; every live embedding is a per-character voice (`voice_label` = character, `character_id` linked). `db.add_embedding` still defaults `voice_label="Natural Voice"`, but nothing in the live DB uses it. See `docs/next-steps.md` (17 June 2026 update).
 
@@ -286,7 +298,7 @@ Interactive docs at `http://localhost:8000/docs` when the server is running.
 | `POST` | `/identify/stream` | Same as `/identify` but streams NDJSON progress stages then the result. Exists for API users; the dashboard now uses plain `/identify` (survives the Cloudflare tunnel better) |
 | `POST` | `/identify/multi` | Diarize + identify each speaker separately (requires `HF_TOKEN`) |
 | `POST` | `/identify/show` | Infer the show from cast co-occurrence, then identify each speaker within it |
-| `POST` | `/enroll` | Add an uploaded clip to a character's fingerprint (`actor_id`, `voice_label`, `isolate`) — powers the dashboard "Correct?/Incorrect?" buttons |
+| `POST` | `/enroll` | Add an uploaded clip to a character's fingerprint (`actor_id`, `voice_label`, `isolate`, `force`) — powers the dashboard "Correct?/Incorrect?" buttons. Returns **409** + the measured agreement when the clip doesn't resemble the stored voice (see **Enrollment**) |
 | `GET`  | `/voices` | Distinct stored voices (actor + `voice_label` + sample counts) for the enroll picker |
 | `GET`  | `/characters` | Content-negotiated: JSON list (`actor_name`, `show_title`, `image_url`, `occupation`, `samples`) for `Accept: application/json`; the admin page for a browser navigation (`Accept: text/html`) |
 | `GET`  | `/characters/{id}` | One character + its embedding sources |
@@ -391,9 +403,19 @@ The `voice_label` column lets an actor hold **separate embeddings per voice styl
 
 Pass `show_id` to `POST /identify` to restrict matching to that show's cast — converts open-set recognition into closed-set, which significantly improves accuracy. Applied inside the `match_embeddings()` SQL function.
 
+**Scoped by character, not by actor** (migration `005`). The filter used to admit any embedding belonging to an actor in the show's cast, which also let through that actor's roles in *other* shows — correct when every embedding was an actor-level "Natural Voice", wrong once they all became character voices. Measured before the fix: filtering to *Witch Hat Atelier* returned 2 rows, both from other shows. It now matches on the character's `show_id`, falling back to the old actor-cast rule only for rows with no `character_id`. A show with no stored voices correctly returns nothing rather than another show's cast.
+
+**One row per character.** `match_embeddings()` collapses each `(actor_id, character_id)` to its best-scoring clip, so `top_k` means "top k characters" and the similarity means "best evidence for this character" — which is what `CONFIDENT_THRESHOLD` / `POSSIBLE_THRESHOLD` were reasoned about. Before this, a character with four stored clips could occupy four of five result slots. Dedup runs over an over-fetched candidate set (`greatest(top_k * 10, 50)`) so the HNSW index still orders the scan.
+
+### Enrollment
+
+`POST /enroll` and `POST /enroll/url` score the incoming clip against the references already stored for that voice (best cosine; embeddings are unit-norm). Below `pipeline.MIN_ENROLL_AGREEMENT` (= `POSSIBLE_THRESHOLD`) the clip is refused with **409** and the measured score, so the dashboard can show it and let the user re-submit with `force=true`. Every stored clip records `duration_s` and its agreement as `quality_score`; the first clip for a voice has nothing to agree with and is always accepted (`quality_score` null).
+
+This mirrors `add_character_voice.py`'s `MIN_CLIP_AGREEMENT` guard. The curated CLI path always had it; unguarded dashboard enrollment is how six references that don't resemble their own character (one at cosine 0.069) reached the live database — see migration `007`, which backfilled scores onto the older enrollments and moved those six to `vazam_embeddings_quarantine`.
+
 ### Cast-graph show inference
 
-`POST /identify/show` recovers show-aware accuracy with zero user input: each diarized speaker votes for shows whose casts contain a plausible candidate (similarity ≥ 0.50); shows are ranked by distinct speakers explained, then summed similarity. Multi-speaker TV audio — the hardest case for plain identification — is the *strongest* signal here. The mobile HomeScreen uses this path whenever the user hasn't picked a show filter.
+`POST /identify/show` recovers show-aware accuracy with zero user input: each diarized speaker votes for shows whose casts contain a plausible candidate (similarity ≥ 0.50); shows are ranked by distinct speakers explained, then summed similarity. **A candidate matched to a character votes only for that character's show**; only an unlinked (actor-level) candidate falls back to voting for every show its actor appears in, which is what the whole vote used to do — a prolific seiyuu in fifty casts then cast fifty votes per speaker, diluting the tally exactly as the catalogue grew. Multi-speaker TV audio — the hardest case for plain identification — is the *strongest* signal here. The mobile HomeScreen uses this path whenever the user hasn't picked a show filter.
 
 ## Common Workflows
 
