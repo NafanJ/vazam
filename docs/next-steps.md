@@ -1,13 +1,62 @@
 # Vazam — Status & Next Steps
 
-*Snapshot: June 2026. Companion to [data-acquisition-plan.md](data-acquisition-plan.md).
+*Current assessment: October 2026. Companion to [data-acquisition-plan.md](data-acquisition-plan.md).
 This is the "where were we?" doc — read this first when picking the project back up.*
 
-## Update — 17 June 2026 (read this first)
+## Update — 10 October 2026, beta 0.3.1 (read this first)
 
-Three things changed since the validation narrative below was written; the prose
-further down is kept as a historical record of how we got here, but where it
-conflicts with this block, **this block is current**:
+The initial beta failed after the first microphone permission prompt and diverged
+from the web design. The correction uses a permission-specific lifecycle, waits for
+foreground, and restores the live site's purple/pink interface and staged Identify
+flow. Explicit single/scene modes and Strip SFX are deployed; same invitation works.
+See the 0.3.1 section in [beta handoff](android-beta.md). Physical-phone retest pending.
+
+## Earlier update — 10 October 2026
+
+The first Android beta implementation now builds an arm64 APK. See
+[Android beta handoff](android-beta.md) for implemented behavior, server activation,
+verification and remaining device acceptance; [mobile build instructions](../app/README.md)
+cover reproduction. Consumer routes now use an invitation independent of admin auth.
+Recording, show selection, automatic submission, cancellation and no-match flows have
+regression coverage: 203 backend and 22 mobile tests pass.
+
+This is a test-signed sideload candidate. Beta endpoints and invitation are now live
+at `https://vazam.nathanjoel.com`; HTTPS connection/catalogue and admin separation
+checks pass. Physical-device recording/inference still needs verification. Recognition
+coverage/accuracy, publisher signing, public privacy/support pages and Play Console
+work remain launch blockers. Do not read the earlier source-only status as current.
+
+## Historical assessment — 2 October 2026
+
+The current goal is a proper Android app for Google Play. See
+[Google Play readiness](play-store-readiness.md) for the verified gaps, current
+publishing requirements, and acceptance criteria. The June narrative below is
+historical and must not override this assessment.
+
+- The deployed backend and Supabase project are healthy. Live data contains
+  **23 reference embeddings for 18 characters across three shows**, against
+  **721 character records and five shows**. Two shows have no voice references.
+- The native client is still source-only: no Android project or release build.
+  Its API uses localhost, automatic recording completion does not submit,
+  selected-show parameters are ignored, and the processing state is unwired.
+- The local benchmark tree still has **zero audio recordings**. Recognition
+  quality and phone-query latency need a measured baseline before public launch.
+- Enrollment now retains raw audio in a server volume; three embeddings have
+  stored-audio references. The older data plan's blanket "no audio retention"
+  statement no longer describes the implementation.
+- Verification: **191 backend tests and four mobile API tests pass**; mobile
+  lint/typecheck and the web production build pass. These use mocked ML/network
+  paths and do not replace physical-device or recognition testing.
+
+Next milestone: an installable Android beta that reliably records, submits and
+shows a result for an explicitly supported catalogue, backed by a consumer API
+separated from administration and an accurate audio/privacy disclosure.
+
+## Historical update — 17 June 2026
+
+Three things had changed by 17 June since the validation narrative below was
+written. This block records the June state; use the October assessment above
+for current counts and release priorities:
 
 - **The DB is now character-voice-only.** All 8 "Natural Voice" consensus
   embeddings were deleted. Supabase holds **20 embeddings**, every one a

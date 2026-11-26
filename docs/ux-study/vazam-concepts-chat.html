@@ -1,0 +1,83 @@
+<div id="vazam-chat-concepts" class="viz-carousel viz-dotted-background" aria-label="Vazam opening screen concepts">
+  <section data-variant="Listen first" aria-label="Listen first concept">
+    <div class="vc-stage"><div class="vc-phone" data-concept="listen" aria-label="Vazam listening concept"><header class="vc-header"><strong>Vazam</strong><span>Japanese voices</span></header><div class="vc-demo">Interactive demo · no audio recorded</div><div class="vc-content"></div><nav class="vc-nav" aria-label="Main navigation"></nav></div></div>
+  </section>
+  <section data-variant="Explore first" aria-label="Explore first concept" hidden>
+    <div class="vc-stage"><div class="vc-phone" data-concept="explore" aria-label="Vazam discovery concept"><header class="vc-header"><strong>Vazam</strong><span>Japanese voices</span></header><div class="vc-demo">Interactive demo · no audio recorded</div><div class="vc-content"></div><nav class="vc-nav" aria-label="Main navigation"></nav></div></div>
+  </section>
+</div>
+<style>
+#vazam-chat-concepts .vc-stage{min-height:820px;padding:24px 8px;display:flex;justify-content:center;align-items:flex-start}
+#vazam-chat-concepts .vc-phone{--vc-paper:light-dark(#faf7f0,#202620);--vc-ink:light-dark(#252a26,#f0eee5);--vc-muted:light-dark(#5e655d,#b7bfb2);--vc-line:light-dark(#d8d8cc,#475144);--vc-accent:light-dark(#335d48,#adcab4);--vc-on-accent:light-dark(#ffffff,#172c20);--vc-soft:light-dark(#e7ebdf,#303d31);--vc-poster:light-dark(#ecb26e,#795632);--vc-poster-ink:light-dark(#352718,#fff0d8);--vc-notice:light-dark(#f3e6c9,#4a3c24);--vc-notice-ink:light-dark(#593d12,#f4dfac);width:100%;max-width:390px;min-height:720px;display:flex;flex-direction:column;background:var(--vc-paper);color:var(--vc-ink);border:1px solid var(--vc-line);border-radius:26px;overflow:hidden;font:15px/1.5 system-ui,sans-serif}
+#vazam-chat-concepts .vc-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:22px 24px 16px}
+#vazam-chat-concepts .vc-header strong{font-size:21px;font-weight:650;letter-spacing:-.6px}
+#vazam-chat-concepts .vc-header span{font-size:12px;color:var(--vc-muted)}
+#vazam-chat-concepts .vc-demo{background:var(--vc-soft);color:var(--vc-ink);padding:8px 16px;text-align:center;font-size:11px}
+#vazam-chat-concepts .vc-content{padding:26px 24px;flex:1}
+#vazam-chat-concepts .vc-content h1{font-size:34px;line-height:1.12;letter-spacing:-1.2px;font-weight:650;margin:0}
+#vazam-chat-concepts .vc-content h2{font-size:20px;line-height:1.3;letter-spacing:-.4px;font-weight:600;margin:0}
+#vazam-chat-concepts .vc-content p{margin:0}
+#vazam-chat-concepts .vc-stack{display:grid;gap:16px}
+#vazam-chat-concepts .vc-muted{color:var(--vc-muted);font-size:13px}
+#vazam-chat-concepts .vc-eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.8px;font-weight:650;color:var(--vc-muted)}
+#vazam-chat-concepts .vc-center{text-align:center;padding-top:12px}
+#vazam-chat-concepts .vc-center>p{max-width:280px;margin:12px auto 0}
+#vazam-chat-concepts button{font:inherit;min-height:46px;border:1px solid var(--vc-line);border-radius:12px;padding:12px 16px;background:var(--vc-paper);color:var(--vc-ink);text-align:left;max-width:100%}
+#vazam-chat-concepts .vc-primary{background:var(--vc-accent);color:var(--vc-on-accent);border-color:var(--vc-accent);text-align:center;font-weight:600}
+#vazam-chat-concepts .vc-wide{width:100%}
+#vazam-chat-concepts .vc-record{width:184px;height:184px;margin:24px auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:50%;border:9px solid var(--vc-soft);background:var(--vc-accent);color:var(--vc-on-accent);text-align:center;font-weight:600;box-shadow:0 0 0 1px var(--vc-line)}
+#vazam-chat-concepts .vc-record svg{width:34px;height:34px}
+#vazam-chat-concepts .vc-record small{font-size:12px;font-weight:400}
+#vazam-chat-concepts .vc-link{border:0;padding-left:0;color:var(--vc-accent);background:transparent}
+#vazam-chat-concepts .vc-section{border-top:1px solid var(--vc-line);padding-top:18px;margin-top:6px}
+#vazam-chat-concepts .vc-nav{display:flex;gap:6px;padding:12px;border-top:1px solid var(--vc-line)}
+#vazam-chat-concepts .vc-nav button{flex:1;min-width:0;padding:10px 2px;text-align:center;font-size:13px;border:0;background:transparent}
+#vazam-chat-concepts .vc-nav button[aria-current="page"]{background:var(--vc-soft);font-weight:600}
+#vazam-chat-concepts .vc-poster{position:relative;overflow:hidden;background:var(--vc-poster);color:var(--vc-poster-ink);padding:20px;min-height:122px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:5px}
+#vazam-chat-concepts .vc-poster:before{content:"";position:absolute;width:130px;height:130px;border:22px solid currentColor;opacity:.12;border-radius:50%;top:-45px;right:-32px}
+#vazam-chat-concepts .vc-poster strong{position:relative;font-size:36px;letter-spacing:-1.5px;line-height:1.05;font-weight:650}
+#vazam-chat-concepts .vc-poster span{position:relative;font-size:11px;letter-spacing:.6px}
+#vazam-chat-concepts .vc-poster.vc-krillin{background:var(--vc-soft);color:var(--vc-ink)}
+#vazam-chat-concepts .vc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#vazam-chat-concepts .vc-tile{padding:0;border:0;border-radius:0;background:transparent;width:100%}
+#vazam-chat-concepts .vc-tile .vc-poster{min-height:126px;padding:14px}
+#vazam-chat-concepts .vc-tile .vc-poster strong{font-size:28px}
+#vazam-chat-concepts .vc-caption{display:block;font-size:13px;padding:10px 0 0}
+#vazam-chat-concepts .vc-notice{background:var(--vc-notice);color:var(--vc-notice-ink);padding:14px;border-left:3px solid var(--vc-notice-ink);font-size:13px}
+#vazam-chat-concepts .vc-credit{border-top:1px solid var(--vc-line);padding-top:14px}
+#vazam-chat-concepts .vc-compact-row{display:flex;justify-content:space-between;gap:12px;align-items:center}
+#vazam-chat-concepts .vc-role{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%}
+#vazam-chat-concepts .vc-role strong{display:block;font-weight:600}
+#vazam-chat-concepts .vc-status{font-size:13px;color:var(--vc-accent)}
+@media(max-width:370px){#vazam-chat-concepts .vc-stage{padding:16px 0;min-height:880px}#vazam-chat-concepts .vc-content{padding:22px 18px}#vazam-chat-concepts .vc-header{padding:20px 18px 14px}#vazam-chat-concepts .vc-content h1{font-size:30px}#vazam-chat-concepts .vc-tile .vc-poster{padding:12px}#vazam-chat-concepts .vc-tile .vc-poster strong{font-size:25px}}
+</style>
+<script>
+(function(){
+const root=document.getElementById('vazam-chat-concepts');
+const phones=Array.from(root.querySelectorAll('[data-concept]'));
+const allowed=['listen','explore','recording','result','actor','krillin','luffy','collection','none'];
+const states={listen:{screen:'listen',saved:false,seen:false,trail:[]},explore:{screen:'explore',saved:false,seen:false,trail:[]}};
+function restore(snapshot){const content=snapshot&&snapshot.privateContent;if(!content||content.version!==1)return;for(const key of ['listen','explore']){const value=content[key];if(value){states[key]={screen:allowed.includes(value.screen)?value.screen:key,saved:value.saved===true,seen:value.seen===true,trail:Array.isArray(value.trail)?value.trail.filter(x=>allowed.includes(x)).slice(-12):[]};}}}
+restore(window.openai&&window.openai.widgetState);
+function save(){if(window.openai&&window.openai.setWidgetState)window.openai.setWidgetState({modelContent:{viewed:'Vazam Listen first and Explore first concepts',listenScreen:states.listen.screen,exploreScreen:states.explore.screen},privateContent:{version:1,listen:states.listen,explore:states.explore}}).catch(()=>{});}
+function btn(label,action,kind='',pressed){return '<button type="button" class="cursor-interaction '+kind+'" data-action="'+action+'"'+(pressed===undefined?'':' aria-pressed="'+pressed+'"')+'>'+label+'</button>';}
+function poster(name){return '<div class="vc-poster '+(name==='Krillin'?'vc-krillin':'')+'" aria-hidden="true"><span>'+(name==='Krillin'?'DRAGON BALL SUPER':'ONE PIECE')+'</span><strong>'+name+'</strong></div>';}
+function tile(name,action){return btn(poster(name)+'<span class="vc-caption">'+name+' · Japanese voice</span>',action,'vc-tile');}
+function render(phone){const key=phone.dataset.concept,s=states[key];let html='';
+if(s.screen==='listen')html='<div class="vc-stack"><div class="vc-center"><p class="vc-eyebrow">A familiar voice</p><h1>Who’s that voice?</h1><p class="vc-muted">Find the person behind the character.</p>'+btn('<i data-lucide="mic" aria-hidden="true"></i><span>Identify a voice</span><small>Tap to begin</small>','recording','vc-record')+'<p class="vc-muted">Hold your phone near a few seconds of Japanese dialogue.</p></div>'+btn('Use sample audio','result','vc-wide')+'<div class="vc-section vc-stack"><h2>Find a familiar face</h2><p class="vc-muted">Explore the actors who connect your favourite characters.</p>'+btn('Explore the cast →','explore','vc-link')+'</div></div>';
+if(s.screen==='explore')html='<div class="vc-stack"><p class="vc-eyebrow">Characters & their voices</p><h1>One voice.<br>Different worlds.</h1><p class="vc-muted">Follow the people behind familiar characters.</p>'+btn('Identify a voice','recording','vc-primary vc-wide')+'<div class="vc-section vc-stack"><h2>Meet the characters</h2><div class="vc-grid">'+tile('Luffy','luffy')+tile('Krillin','krillin')+'</div></div><div class="vc-credit"><p class="vc-eyebrow">Behind the voice</p><h2>Mayumi Tanaka</h2>'+btn('Explore actor →','actor','vc-link')+'</div><p class="vc-muted">Cast credits and recognisable voices have different coverage.</p></div>';
+if(s.screen==='recording')html='<div class="vc-stack"><p class="vc-eyebrow">Simulated capture</p><h1>Listening…</h1><p class="vc-muted">Imagine a character speaking nearby.</p>'+btn('<i data-lucide="square" aria-hidden="true"></i><span>Finish recording</span>','result','vc-record')+'<p class="vc-muted">No microphone is active. Continue to see the sample result.</p>'+btn('Cancel','cancel','vc-wide')+'</div>';
+if(s.screen==='result')html='<div class="vc-stack"><div class="vc-notice"><strong>Possible match</strong><p>We’re not certain. This is a suggestion to explore.</p></div>'+poster('Luffy')+'<div><p class="vc-eyebrow">ONE PIECE · Japanese</p><h1>Monkey D. Luffy</h1></div><div class="vc-credit"><p class="vc-muted">Voiced by</p>'+btn('Mayumi Tanaka →','actor','vc-link')+'</div>'+btn(s.saved?'★ In favourites':'☆ Add to favourites','save','vc-wide',s.saved)+'<p class="vc-status" role="status">'+(s.saved?'Saved to your favourites.':'This attempt is in your Collection.')+'</p><div class="vc-section vc-stack"><h2>Heard them elsewhere?</h2>'+btn('<span><strong>Krillin</strong><span class="vc-muted">Dragon Ball Super · same actor</span></span><span aria-hidden="true">→</span>','krillin','vc-role')+'</div>'+btn('That wasn’t the voice','none','vc-link')+btn('Try another recording','listen','vc-wide')+'</div>';
+if(s.screen==='actor')html='<div class="vc-stack">'+btn('← Back','back','vc-link')+'<p class="vc-eyebrow">Japanese voice actor</p><h1>Mayumi Tanaka</h1><p class="vc-muted">One actor, two familiar characters.</p><div class="vc-section vc-stack"><h2>Selected roles</h2>'+tile('Luffy','luffy')+tile('Krillin','krillin')+'</div><p class="vc-muted">Verified cast credits, separate from any suggested match to your recording.</p></div>';
+if(s.screen==='luffy')html='<div class="vc-stack">'+btn('← Back','back','vc-link')+poster('Luffy')+'<div><p class="vc-eyebrow">ONE PIECE</p><h1>Monkey D. Luffy</h1></div><div class="vc-credit"><p class="vc-muted">Japanese voice</p>'+btn('Mayumi Tanaka →','actor','vc-link')+'</div><p class="vc-muted">This is a cast credit. Use Listen to try the simulated recognition flow.</p></div>';
+if(s.screen==='krillin')html='<div class="vc-stack">'+btn('← Back','back','vc-link')+poster('Krillin')+'<div><p class="vc-eyebrow">Dragon Ball Super</p><h1>Krillin</h1></div><div class="vc-credit"><p class="vc-muted">Japanese voice</p>'+btn('Mayumi Tanaka →','actor','vc-link')+'</div><div class="vc-notice">This is a cast credit—not an identification of your recording.</div><p class="vc-muted">Krillin is not offered as a recognisable voice in this demo.</p></div>';
+if(s.screen==='none')html='<div class="vc-stack">'+btn('← Back','back','vc-link')+'<p class="vc-eyebrow">No identification</p><h1>No match this time.</h1><p class="vc-muted">The voice may not be in the catalogue, or the dialogue may be hard to hear.</p>'+btn('Try another recording','listen','vc-primary vc-wide')+btn('Explore the cast','explore','vc-wide')+'</div>';
+if(s.screen==='collection')html='<div class="vc-stack"><p class="vc-eyebrow">Your discoveries</p><h1>Collection</h1>'+(s.seen?'<div class="vc-section vc-stack"><h2>Recent attempts</h2>'+btn('<strong>Monkey D. Luffy</strong><br><span class="vc-muted">Possible match · ONE PIECE</span>','result','vc-wide')+'</div>':'<p class="vc-muted">Your first discovery starts with a voice.</p>'+btn('Identify a voice','recording','vc-primary vc-wide'))+'<div class="vc-section vc-stack"><h2>Favourites</h2>'+(s.saved?tile('Luffy','result'):'<p class="vc-muted">Keep a discovery here from its result page.</p>')+'</div></div>';
+phone.querySelector('.vc-content').innerHTML=html;
+phone.querySelector('.vc-nav').innerHTML=[['listen','Listen'],['explore','Explore'],['collection','Collection']].map(([page,label])=>'<button type="button" class="cursor-interaction" data-action="'+page+'"'+(s.screen===page?' aria-current="page"':'')+'>'+label+'</button>').join('');
+if(globalThis.lucide)lucide.createIcons({attrs:{width:20,height:20}});
+}
+phones.forEach(phone=>{phone.addEventListener('click',event=>{const button=event.target.closest('[data-action]');if(!button)return;const s=states[phone.dataset.concept],action=button.dataset.action;if(action==='save'){s.saved=!s.saved;s.seen=true;button.textContent=s.saved?'★ In favourites':'☆ Add to favourites';button.setAttribute('aria-pressed',String(s.saved));phone.querySelector('[role="status"]').textContent=s.saved?'Saved to your favourites.':'Removed from favourites. Your attempt is still in Collection.';save();return;}if(action==='back'||action==='cancel'){s.screen=s.trail.pop()||phone.dataset.concept;}else if(allowed.includes(action)){if(s.screen!=='recording')s.trail.push(s.screen);s.screen=action;if(action==='result')s.seen=true;}render(phone);save();});render(phone);});
+window.addEventListener('openai:set_globals',event=>{const globals=event.detail&&event.detail.globals;if(globals&&Object.prototype.hasOwnProperty.call(globals,'widgetState')){restore(globals.widgetState);phones.forEach(render);}});
+})();
+</script>

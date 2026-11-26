@@ -98,3 +98,28 @@ python eval.py benchmark/ --no-negatives             # positives only
 Audio files in this directory are for local evaluation only — don't commit
 them (see .gitignore); the folder scaffold (`.gitkeep` files) is committed so
 the structure persists.
+
+## Consumer release gate (Japanese anime)
+
+`consumer_eval.py` supplements the older actor-only evaluator with joint actor /
+character precision. Use a JSON manifest with `advertised_character_ids` and
+`clips`: each clip has `path`, `split` (`reference`, `calibration`, or `heldout`),
+`actor_id`, `character_id`, and `language`. Negatives use null IDs and one of
+`unfamiliar`, `english_dub`, `silence`, `music`, `noise` as `negative_category`.
+Include reference/calibration audio entries so duplicate SHA-256 audio is rejected.
+Do not tune thresholds using held-out results. Assign entire episodes/speakers'
+source sessions to splits to avoid near-duplicate leakage (hash checks alone do
+not detect overlapping excerpts).
+
+Collect at least 100 positive PHONE-microphone clips, at least five for every
+advertised character, and 100 negatives covering all five categories. Run alone
+on the deployed CPU configuration; record device, distance, room, programme,
+episode/time range, Japanese voice language, provenance and permitted use in your
+private dataset manifest. Audit artwork and reference-audio permission separately.
+Same actor / wrong character counts as wrong for the joint metric.
+
+Run `python consumer_eval.py benchmark/manifest.json --output artifacts/recognition-report.json`.
+The command exits nonzero unless joint top-1 >=80%, strong-claim precision >=95%,
+negative strong false positives <=2%, unloaded p95 <=45 seconds, and minimum
+coverage all pass. No report exists yet: no held-out phone dataset was supplied.
+Do not interpret the existing Luffy user test as passing these release gates.
