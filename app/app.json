@@ -1,6 +1,42 @@
 {
-  "name": "Vazam",
-  "displayName": "Vazam",
-  "version": "0.2.0",
-  "description": "Shazam for Voice Actors"
+  "expo": {
+    "name": "Vazam Beta",
+    "slug": "vazam",
+    "version": "0.4.3",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0a0a0e",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.vazam.app",
+      "versionCode": 7,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0a0a0e"
+      }
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Vazam records a short clip to identify a voice. The clip is uploaded only when you finish recording.",
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "expo-secure-store",
+      "expo-system-ui",
+      "expo-sqlite"
+    ]
+  }
 }

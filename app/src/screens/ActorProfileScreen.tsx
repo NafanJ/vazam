@@ -3,14 +3,15 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
   FlatList,
   Image,
-  SafeAreaView,
   StyleSheet,
   Text,
   View,
+  Pressable,
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
@@ -19,9 +20,9 @@ import type { ActorProfile, FilmographyEntry, RootStackParamList } from "../type
 
 type Props = NativeStackScreenProps<RootStackParamList, "ActorProfile">;
 
-function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
+function FilmographyRow({ entry, onPress }: { entry: FilmographyEntry; onPress: () => void }) {
   return (
-    <View style={styles.filmRow}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.filmRow}>
       <View style={styles.filmInfo}>
         <Text style={styles.charName} numberOfLines={1}>
           {entry.character_name}
@@ -36,27 +37,27 @@ function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
           <Text style={styles.typeBadgeText}>{entry.media_type}</Text>
         </View>
       )}
-    </View>
+    </Pressable>
   );
 }
 
-export default function ActorProfileScreen({ route }: Props): React.JSX.Element {
+export default function ActorProfileScreen({ route, navigation }: Props): React.JSX.Element {
   const { actorId } = route.params;
   const [profile, setProfile] = useState<ActorProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState<string | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    getActorProfile(actorId)
-      .then(setProfile)
-      .catch((err) => setError(err?.message ?? "Failed to load profile"))
-      .finally(() => setLoading(false));
-  }, [actorId]);
+    let active = true;
+    getActorProfile(actorId).then(value => { if (active) { setProfile(value); } }).catch(err => { if (active) { setError(err?.message ?? 'Failed to load profile'); } }).finally(() => { if (active) { setLoading(false); } });
+    return () => { active = false; };
+  }, [actorId, attempt]);
 
   if (loading) {
     return (
       <SafeAreaView style={styles.centered}>
-        <ActivityIndicator size="large" color="#007AFF" />
+        <ActivityIndicator size="large" color="#811aff" />
       </SafeAreaView>
     );
   }
@@ -64,7 +65,7 @@ export default function ActorProfileScreen({ route }: Props): React.JSX.Element 
   if (error || !profile) {
     return (
       <SafeAreaView style={styles.centered}>
-        <Text style={styles.errorText}>{error ?? "Profile not available"}</Text>
+        <Text style={styles.errorText}>{error ?? "Profile not available"}</Text><Pressable accessibilityRole="button" onPress={() => { setLoading(true); setError(null); setAttempt(value => value + 1); }}><Text style={{ color: "#c5a0ff", padding: 16 }}>Try again</Text></Pressable>
       </SafeAreaView>
     );
   }
@@ -74,7 +75,7 @@ export default function ActorProfileScreen({ route }: Props): React.JSX.Element 
       <FlatList
         data={profile.filmography}
         keyExtractor={(item, i) => `${item.character_name}-${i}`}
-        renderItem={({ item }) => <FilmographyRow entry={item} />}
+        renderItem={({ item }) => <FilmographyRow entry={item} onPress={() => { if (item.character_id) { navigation.push("CatalogueDetail", { kind: "characters", id: item.character_id, title: item.character_name }); } }} />}
         ListHeaderComponent={
           <View style={styles.profileHeader}>
             {profile.image_url ? (
@@ -90,7 +91,7 @@ export default function ActorProfileScreen({ route }: Props): React.JSX.Element 
             <Text style={styles.name}>{profile.name}</Text>
 
             {profile.bio ? (
-              <Text style={styles.bio} numberOfLines={4}>
+              <Text style={styles.bio}>
                 {profile.bio}
               </Text>
             ) : null}
@@ -117,11 +118,11 @@ export default function ActorProfileScreen({ route }: Props): React.JSX.Element 
 const styles = StyleSheet.create({
   container: {
     flex:            1,
-    backgroundColor: "#000000",
+    backgroundColor: "#0a0a0e",
   },
   centered: {
     flex:            1,
-    backgroundColor: "#000000",
+    backgroundColor: "#0a0a0e",
     alignItems:      "center",
     justifyContent:  "center",
   },

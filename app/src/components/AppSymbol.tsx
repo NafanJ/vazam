@@ -1,0 +1,9 @@
+import React from 'react';
+import { Text, View } from 'react-native';
+
+export function AppSymbol({ name, color = '#fff', size = 28 }: { name: 'mic' | 'library' | 'search' | 'close' | 'settings' | 'back' | 'more'; color?: string; size?: number }) {
+  const glyph = { close: '×', settings: '⚙︎', back: '‹', more: '···' };
+  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    {name === 'mic' ? <><View style={{ position: 'absolute', top: size * .08, width: size * .28, height: size * .52, borderRadius: size * .14, backgroundColor: color }} /><View style={{ position: 'absolute', top: size * .35, width: size * .52, height: size * .39, borderWidth: size * .065, borderTopWidth: 0, borderColor: color, borderBottomLeftRadius: size * .3, borderBottomRightRadius: size * .3 }} /><View style={{ position: 'absolute', top: size * .72, width: size * .065, height: size * .22, backgroundColor: color }} /></> : name === 'search' ? <><View style={{ width: size * .6, height: size * .6, borderWidth: size * .12, borderColor: color, borderRadius: size, position: 'absolute', top: size * .1, left: size * .1 }} /><View style={{ width: size * .12, height: size * .4, backgroundColor: color, position: 'absolute', right: size * .13, bottom: size * .03, transform: [{ rotate: '-45deg' }] }} /></> : name === 'library' ? <View style={{ flexDirection: 'row', gap: 3 }}>{[0, 1, 2].map(i => <View key={i} style={{ width: size * .18, height: size * .75, borderRadius: 2, backgroundColor: color, transform: [{ rotate: i === 2 ? '-12deg' : '0deg' }] }} />)}</View> : <Text allowFontScaling={false} style={{ color, fontSize: size, lineHeight: size * 1.12, fontWeight: '600' }}>{glyph[name]}</Text>}
+  </View>;
+}

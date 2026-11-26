@@ -1,137 +1,81 @@
-/**
- * vazam.ts — typed API client for the Vazam backend
- *
- * All methods return the parsed response body on success and throw an
- * AxiosError on HTTP errors. Callers should wrap in try/catch.
- */
+import { consumerReady, consumerRequest, submitJob } from './consumer';
+import axios, { create, isAxiosError, isCancel } from 'axios';
+import type { ActorProfile, BetaResult, Show } from '../types';
 
-import axios from "axios";
-import type {
-  Actor,
-  ActorProfile,
-  HealthResponse,
-  IdentifyResponse,
-  MultiIdentifyResponse,
-  Show,
-  ShowIdentifyResponse,
-} from "../types";
-
-// Override at build time via env or settings screen
-const DEFAULT_BASE_URL = "http://localhost:8000";
-
-const client = axios.create({
-  baseURL: DEFAULT_BASE_URL,
-  timeout: 30_000,
-});
-
-/** Update the base URL at runtime (e.g. from settings). */
-export function setBaseUrl(url: string): void {
-  client.defaults.baseURL = url.replace(/\/$/, "");
-}
-
-// ── Identification ────────────────────────────────────────────────────────────
-
-export interface IdentifyOptions {
-  /** Local file path or URI to the recorded audio. */
-  audioPath: string;
-  /** Run Demucs vocal isolation server-side (slower but more accurate on TV audio). */
-  isolate?: boolean;
-  /** Restrict search to this show's cast. */
-  showId?: number;
-  /** Max candidates to return (1-20). */
-  topK?: number;
-}
-
-export async function identify(opts: IdentifyOptions): Promise<IdentifyResponse> {
-  const form = new FormData();
-  form.append("audio", {
-    uri:  opts.audioPath,
-    name: "recording.wav",
-    type: "audio/wav",
-  } as any);
-  form.append("isolate", String(opts.isolate ?? false));
-  form.append("top_k",   String(opts.topK ?? 5));
-  if (opts.showId != null) {
-    form.append("show_id", String(opts.showId));
+export function normalizeServer(value: string): string {
+  const url = new URL(value.trim());
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !['/', '/beta', '/beta/'].includes(url.pathname)) {
+    throw new Error('Enter the HTTPS address from your beta invitation, without a username, password or extra path.');
   }
-
-  const { data } = await client.post<IdentifyResponse>("/identify", form, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
-  return data;
+  return url.origin;
 }
 
-export async function identifyMulti(opts: IdentifyOptions): Promise<MultiIdentifyResponse> {
+const client = create({ timeout: 120_000 });
+let configured = false;
+export function configureClient(connection: {server: string; token: string} | null) {
+  configured = Boolean(connection);
+  client.defaults.baseURL = connection ? `${normalizeServer(connection.server)}/beta` : undefined;
+  if (connection) { client.defaults.headers.common.Authorization = `Bearer ${connection.token}`; }
+  else { delete client.defaults.headers.common.Authorization; }
+}
+
+export function errorMessage(error: unknown): string {
+  if (isAxiosError(error)) {
+    if (error.code === 'ECONNABORTED') { return 'Vazam took too long to respond. Please try again shortly.'; }
+    if (error.response?.status === 401) { return 'Your beta code was not accepted. Check Connection settings.'; }
+    const detail = error.response?.data?.detail;
+    if (typeof detail === 'string') { return detail; }
+    return 'Could not reach Vazam. Check your internet connection and try again.';
+  }
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+
+export async function checkConnection(connection: {server: string; token: string}) {
+  if (connection.token.length < 32) { throw new Error('Enter the full access code from your beta invitation.'); }
+  try {
+    const { data } = await axios.get(`${normalizeServer(connection.server)}/beta/status`, {
+      headers: { Authorization: `Bearer ${connection.token}` }, timeout: 10_000,
+    });
+    if (data?.ready !== true) { throw new Error('This address is not a ready Vazam beta server.'); }
+  } catch (error) { throw new Error(errorMessage(error)); }
+}
+
+function requireConnection() { if (!configured && !consumerReady()) { throw new Error('Connect using your beta invitation first.'); } }
+
+export async function identify(opts: {audioPath: string; showId?: number; mode?: 'single' | 'scene'; isolate?: boolean; signal?: AbortSignal; onStage?: (stage: string) => void}): Promise<BetaResult> {
+  requireConnection();
   const form = new FormData();
-  form.append("audio", {
-    uri:  opts.audioPath,
-    name: "recording.wav",
-    type: "audio/wav",
-  } as any);
-  form.append("isolate", String(opts.isolate ?? true));
-  form.append("top_k",   String(opts.topK ?? 3));
-
-  const { data } = await client.post<MultiIdentifyResponse>("/identify/multi", form, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
-  return data;
+  // expo-audio uses an AAC/MPEG-4 recording on Android and iOS.
+  const extension = opts.audioPath.split('?')[0].split('.').pop()?.toLowerCase() ?? 'm4a';
+  const mime: Record<string, string> = { wav: 'audio/wav', m4a: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', flac: 'audio/flac' };
+  form.append('audio', { uri: opts.audioPath, name: `recording.${extension}`, type: mime[extension] ?? 'application/octet-stream' } as unknown as Blob);
+  form.append('mode', opts.mode ?? 'single');
+  form.append('isolate', String(opts.isolate ?? true));
+  if (opts.showId != null) { form.append('show_id', String(opts.showId)); }
+  if (consumerReady()) { return submitJob(form, opts.signal, opts.audioPath, opts.onStage); }
+  try {
+    const { data } = await client.post<BetaResult>('/identify', form, { signal: opts.signal });
+    return data;
+  } catch (error) {
+    if (isCancel(error)) { throw error; }
+    throw new Error(errorMessage(error));
+  }
 }
 
-/**
- * Infer which show is playing from cast co-occurrence, then identify each
- * speaker within that show — show-aware search without asking the user.
- * `show` is null when no cast consensus was found (e.g. a single speaker).
- */
-export async function identifyShow(
-  opts: Omit<IdentifyOptions, "showId">,
-): Promise<ShowIdentifyResponse> {
-  const form = new FormData();
-  form.append("audio", {
-    uri:  opts.audioPath,
-    name: "recording.wav",
-    type: "audio/wav",
-  } as any);
-  form.append("isolate", String(opts.isolate ?? true));
-  form.append("top_k",   String(opts.topK ?? 3));
-
-  const { data } = await client.post<ShowIdentifyResponse>("/identify/show", form, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
-  return data;
-}
-
-// ── Actors ────────────────────────────────────────────────────────────────────
-
-export async function listActors(limit = 100, offset = 0): Promise<Actor[]> {
-  const { data } = await client.get<Actor[]>("/actors", { params: { limit, offset } });
-  return data;
+export async function listShows(): Promise<Show[]> {
+  if (consumerReady()) {
+    const page = await consumerRequest<{items: Show[]}>('get', '/catalogue?kind=shows&limit=50');
+    return page.items.filter(show => show.characters.length > 0);
+  }
+  requireConnection();
+  try { return (await client.get<Show[]>('/catalogue')).data; }
+  catch (error) { throw new Error(errorMessage(error)); }
 }
 
 export async function getActorProfile(actorId: number): Promise<ActorProfile> {
-  const { data } = await client.get<ActorProfile>(`/actors/${actorId}`);
-  return data;
-}
-
-// ── Shows ─────────────────────────────────────────────────────────────────────
-
-export async function listShows(limit = 100, offset = 0): Promise<Show[]> {
-  const { data } = await client.get<Show[]>("/shows", { params: { limit, offset } });
-  return data;
-}
-
-export async function searchShows(query: string): Promise<Show[]> {
-  const { data } = await client.get<Show[]>("/shows/search", { params: { q: query } });
-  return data;
-}
-
-export async function getShow(showId: number): Promise<Show> {
-  const { data } = await client.get<Show>(`/shows/${showId}`);
-  return data;
-}
-
-// ── Health ────────────────────────────────────────────────────────────────────
-
-export async function health(): Promise<HealthResponse> {
-  const { data } = await client.get<HealthResponse>("/health");
-  return data;
+  try { return await consumerRequest<ActorProfile>('get', `/actors/${actorId}`); }
+  catch (error) { if (!configured) { throw error; } }
+  requireConnection();
+  try { return (await client.get<ActorProfile>(`/actors/${actorId}`)).data; }
+  catch (error) { throw new Error(errorMessage(error)); }
 }

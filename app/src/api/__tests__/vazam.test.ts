@@ -1,73 +1,55 @@
-/**
- * vazam.test.ts — API client smoke tests (axios mocked, no network)
- */
+import axios, { create } from 'axios';
+import { checkConnection, configureClient, identify, listShows, normalizeServer } from '../vazam';
 
-import axios from 'axios';
+jest.mock('../consumer', () => ({ consumerReady: () => false }));
 
 jest.mock('axios', () => {
-  const instance = {
-    post: jest.fn(),
-    get: jest.fn(),
-    defaults: {baseURL: ''},
-  };
-  return {create: jest.fn(() => instance)};
+  const actual = jest.requireActual('axios');
+  return { ...actual, get: jest.fn(), create: jest.fn(() => ({
+    post: jest.fn(), get: jest.fn(), defaults: { baseURL: '', headers: { common: {} } },
+  })) };
 });
+const client = (create as jest.Mock).mock.results[0].value;
+const token = 'test-invitation-code-with-32-characters';
+beforeEach(() => { jest.clearAllMocks(); configureClient(null); });
 
-import {identify, identifyShow, setBaseUrl} from '../vazam';
-
-const client = (axios.create as jest.Mock).mock.results[0].value;
-
-beforeEach(() => {
-  client.post.mockReset();
-  client.get.mockReset();
+test.each(['http://example.com', 'https://user:pass@example.com', 'https://example.com/admin', 'https://example.com/?code=secret'])('rejects an unsafe server address: %s', address => {
+  expect(() => normalizeServer(address)).toThrow();
 });
-
-describe('identify', () => {
-  it('posts multipart form to /identify', async () => {
-    client.post.mockResolvedValue({data: {results: []}});
-
-    const res = await identify({audioPath: 'file:///clip.wav', topK: 1});
-
-    expect(client.post).toHaveBeenCalledTimes(1);
-    const [url, form] = client.post.mock.calls[0];
-    expect(url).toBe('/identify');
-    expect(form).toBeInstanceOf(FormData);
-    expect(res.results).toEqual([]);
-  });
+test('normalizes the HTTPS beta address', () => {
+  expect(normalizeServer('https://example.com/beta/')).toBe('https://example.com');
 });
-
-describe('identifyShow', () => {
-  it('posts multipart form to /identify/show', async () => {
-    client.post.mockResolvedValue({data: {show: null, speakers: {}}});
-
-    const res = await identifyShow({audioPath: 'file:///clip.wav'});
-
-    const [url, form] = client.post.mock.calls[0];
-    expect(url).toBe('/identify/show');
-    expect(form).toBeInstanceOf(FormData);
-    expect(res.show).toBeNull();
-    expect(res.speakers).toEqual({});
-  });
-
-  it('returns the inferred show when the backend finds consensus', async () => {
-    const show = {
-      show_id: 100,
-      title: 'Cowboy Bebop',
-      speakers_matched: 2,
-      speakers_total: 3,
-      score: 1.5,
-    };
-    client.post.mockResolvedValue({data: {show, speakers: {}}});
-
-    const res = await identifyShow({audioPath: 'file:///clip.wav'});
-    expect(res.show?.title).toBe('Cowboy Bebop');
-    expect(res.show?.speakers_matched).toBe(2);
-  });
+test('unconfigured clients cannot make accidental localhost requests', async () => {
+  await expect(identify({ audioPath: 'file:///clip.m4a' })).rejects.toThrow('Connect');
+  expect(client.post).not.toHaveBeenCalled();
 });
-
-describe('setBaseUrl', () => {
-  it('strips a trailing slash', () => {
-    setBaseUrl('http://10.0.0.5:8000/');
-    expect(client.defaults.baseURL).toBe('http://10.0.0.5:8000');
-  });
+test('sends AAC/MPEG-4 audio, selected show, bearer code and cancellation', async () => {
+  configureClient({ server: 'https://example.com', token });
+  client.post.mockResolvedValue({ data: { results: [], speakers: null, show: null } });
+  const append = jest.spyOn(FormData.prototype, 'append');
+  const controller = new AbortController();
+  await identify({ audioPath: 'file:///clip.m4a', showId: 4, signal: controller.signal });
+  const [path, form, options] = client.post.mock.calls[0];
+  expect(path).toBe('/identify');
+  expect(form).toBeInstanceOf(FormData);
+  expect(append).toHaveBeenCalledWith('audio', { uri: 'file:///clip.m4a', name: 'recording.m4a', type: 'audio/mp4' });
+  expect(append).toHaveBeenCalledWith('show_id', '4');
+  append.mockRestore();
+  expect(options.signal).toBe(controller.signal);
+  expect(client.defaults.baseURL).toBe('https://example.com/beta');
+  expect(client.defaults.headers.common.Authorization).toBe(`Bearer ${token}`);
+  configureClient(null);
+  expect(client.defaults.headers.common.Authorization).toBeUndefined();
+});
+test('catalogue only uses the restricted beta route', async () => {
+  configureClient({ server: 'https://example.com', token });
+  client.get.mockResolvedValue({ data: [] });
+  expect(await listShows()).toEqual([]);
+  expect(client.get).toHaveBeenCalledWith('/catalogue');
+});
+test('validates an invitation without replacing the active client', async () => {
+  configureClient({ server: 'https://existing.example', token });
+  (axios.get as jest.Mock).mockResolvedValue({ data: { ready: true } });
+  await checkConnection({ server: 'https://new.example', token });
+  expect(client.defaults.baseURL).toBe('https://existing.example/beta');
 });
