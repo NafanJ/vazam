@@ -28,3 +28,12 @@ benchmark/**/*.m4a
 models/
 *.log
 enroll_audio/
+
+# Local Android toolchain and distributable binaries
+.android-tools/
+artifacts/
+app/.expo/
+app/dist/
+*.apk
+*.aab
+.env.*

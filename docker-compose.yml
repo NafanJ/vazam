@@ -3,7 +3,7 @@
 # can reach it at http://vazam:8000.
 #
 # Secrets come from a .env next to this file: SUPABASE_URL, SUPABASE_KEY,
-# HF_TOKEN, VAZAM_AUTH_USER, VAZAM_AUTH_PASS.
+# HF_TOKEN, VAZAM_AUTH_USER, VAZAM_AUTH_PASS, VAZAM_BETA_TOKEN.
 #
 # To publish: in the Cloudflare Zero Trust dashboard, open your tunnel and add a
 # Public Hostname  vazam.<yourdomain>  →  Service  http://vazam:8000
@@ -17,13 +17,15 @@ services:
     restart: unless-stopped
     env_file: .env                 # SUPABASE_URL, SUPABASE_KEY, HF_TOKEN
     environment:
+      VAZAM_QUERY_DIR: /queries
       DEVICE: cpu
       DEMUCS_MODEL: htdemucs       # fast isolation on CPU
       VAZAM_AUDIO_DIR: /data/enroll-audio   # stored enrolled clips (for playback)
-      # HTTP Basic auth — gates every route except /health. Set in .env.
+      # HTTP Basic auth — admin routes; /beta uses its own Bearer invitation.
       VAZAM_AUTH_USER: ${VAZAM_AUTH_USER:-}
       VAZAM_AUTH_PASS: ${VAZAM_AUTH_PASS:-}
     volumes:
+      - vazam-queries:/queries
       - vazam-models:/models       # persistent model cache (~535 MB, downloads once)
       - vazam-audio:/data/enroll-audio   # enrolled-clip audio, keyed by embedding id
     expose:
@@ -37,7 +39,27 @@ services:
       retries: 3
       start_period: 40s
 
+  recognition-worker:
+    image: vazam:latest
+    profiles: [consumer]
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    command: ["python", "recognition_worker.py"]
+    environment:
+      VAZAM_QUERY_DIR: /queries
+      DEVICE: cpu
+      DEMUCS_MODEL: htdemucs
+    volumes:
+      - vazam-queries:/queries
+      - vazam-models:/models
+    networks:
+      - media-server_default
+    healthcheck:
+      disable: true
+
 volumes:
+  vazam-queries:
   vazam-models:
   vazam-audio:
 

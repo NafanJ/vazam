@@ -49,6 +49,9 @@ from pydantic import BaseModel, Field
 from db import VazamDB
 from pipeline import VazamPipeline
 from seed import _gql, seed_show
+from beta_api import BetaBoundary, create_beta_router
+from consumer_api import ConsumerBoundary, create_consumer_router
+from consumer_pages import router as consumer_pages_router
 
 # ── Config ───────────────────────────────────────────────────────────────────
 
@@ -56,15 +59,17 @@ HF_TOKEN = os.getenv("HF_TOKEN", "")
 DEVICE   = os.getenv("DEVICE",   "")
 
 # Optional HTTP Basic auth. When both are set (e.g. for a public deployment),
-# every route except /health requires these credentials; unset = open (local dev).
+# Admin routes require these credentials; unset = local-only open mode unless beta is enabled.
 AUTH_USER = os.getenv("VAZAM_AUTH_USER", "")
 AUTH_PASS = os.getenv("VAZAM_AUTH_PASS", "")
 
 
 def _basic_auth_ok(authorization: str) -> bool:
     """True if the request may proceed (auth disabled, or credentials match)."""
+    if not (AUTH_USER or AUTH_PASS):
+        return not bool(os.getenv("VAZAM_BETA_TOKEN", ""))
     if not (AUTH_USER and AUTH_PASS):
-        return True
+        return False
     if not authorization.startswith("Basic "):
         return False
     try:
@@ -116,15 +121,25 @@ app.add_middleware(
 
 @app.middleware("http")
 async def _basic_auth_middleware(request, call_next):
-    """Gate every route behind HTTP Basic when VAZAM_AUTH_USER/PASS are set.
+    """Protect admin routes; the beta boundary owns consumer authentication.
 
     /health is always open so container healthchecks keep working.
     """
-    if request.url.path != "/health" and not _basic_auth_ok(
+    if (request.url.path != "/health"
+        and not request.url.path.startswith("/v1/")
+        and request.url.path != "/beta" and not request.url.path.startswith("/beta/")
+        and not _basic_auth_ok(
         request.headers.get("authorization", "")
-    ):
+    )):
         return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="Vazam"'})
     return await call_next(request)
+
+
+app.add_middleware(BetaBoundary)
+app.add_middleware(ConsumerBoundary)
+app.include_router(create_consumer_router(lambda: (db, pipeline)))
+app.include_router(consumer_pages_router)
+app.include_router(create_beta_router(lambda: (db, pipeline)))
 
 # Web dashboard (recording UI + character admin) — a React/Vite app in web/,
 # built into static/dist (see web/ and the Dockerfile's node build stage).
@@ -232,6 +247,9 @@ class IdentificationMatch(BaseModel):
     actor_id: int
     actor_name: str
     character_name: str
+    character_id: Optional[int] = None
+    image_url: Optional[str] = None
+    show_title: Optional[str] = None
     confidence: float
     window_agreement: Optional[float] = None  # fraction of verification windows won
     match_level: str   # "confident" | "possible" | "none"

@@ -1,5 +1,7 @@
 # Environment variables — never commit real secrets
 .env
+.env.local
+.env.*.local
 
 # Node
 node_modules/
@@ -39,3 +41,17 @@ enroll_audio/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Generated native projects, Expo state, and private signing material
+app/.expo/
+app/android/
+app/ios/
+*.jks
+*.keystore
+credentials.json
+*.apk
+*.aab
+.android-tools/
+
+# Build outputs (APKs, signatures, reports)
+artifacts/

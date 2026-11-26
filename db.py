@@ -69,7 +69,7 @@ class VazamDB:
         """Return all characters voiced by an actor, with show info."""
         chars = (
             self._client.table("vazam_characters")
-            .select("name, image_url, show_id")
+            .select("id, name, image_url, show_id")
             .eq("actor_id", actor_id)
             .order("name")
             .execute()
@@ -90,6 +90,8 @@ class VazamDB:
                 show = show_data[0] if show_data else {}
             result.append({
                 "character_name": char["name"],
+                "character_id": char.get("id"),
+                "show_id": show_id,
                 "show_title":     show.get("title"),
                 "media_type":     show.get("media_type"),
                 "year":           show.get("year"),

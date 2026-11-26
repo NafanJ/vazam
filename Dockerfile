@@ -31,8 +31,8 @@ WORKDIR /app
 RUN pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 \
         --index-url https://download.pytorch.org/whl/cpu
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements.runtime.lock ./
+RUN pip install --no-cache-dir -r requirements.txt -c requirements.runtime.lock
 
 # JS runtime for yt-dlp's YouTube challenge solver (URL identify/enroll).
 # Kept in its own late layer so it doesn't invalidate the torch/pip cache.
